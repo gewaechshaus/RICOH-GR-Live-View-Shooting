@@ -11,7 +11,7 @@ namespace rvf {
 
 struct UiViewModel {
     UiScene scene = UiScene::Boot;
-    UiOrientation orientation = UiOrientation::Portrait;
+    UiOrientation orientation = UiOrientation::Landscape;
     uint32_t nowMs = 0;
     float sceneProgress = 0.0f;
     float focusProgress = 0.0f;
@@ -46,7 +46,7 @@ public:
     void begin(uint32_t nowMs);
     void update(const UiSnapshot& snapshot,
                 const ButtonEvents& input,
-                UiOrientation sensedOrientation,
+                bool previewEnabled,
                 uint32_t nowMs);
 
     void notifyShutterStarted(uint32_t nowMs);
@@ -59,16 +59,12 @@ public:
     UiSound consumeSound();
 
     static UiScene selectScene(const UiSnapshot& snapshot,
-                               UiOrientation orientation,
+                               bool previewEnabled,
                                bool resetVisualActive = false);
-    static UiOrientation resolvePreviewOrientation(UiOrientation sensedOrientation,
-                                                   bool liveViewLocked,
-                                                   LiveViewMode liveViewMode);
     static float connectionPhaseFloor(AppState state);
 
 private:
     static bool isConnectionState(AppState state);
-    static UiOrientation desiredOrientation(UiScene scene, UiOrientation sensed);
     void requestSound(UiSound sound);
 
     UiViewModel _view;

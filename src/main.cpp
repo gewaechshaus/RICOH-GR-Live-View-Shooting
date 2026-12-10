@@ -114,9 +114,8 @@ int16_t jpegViewportWidth = 0;
 int16_t jpegViewportHeight = 0;
 PasskeyButtonEntry passkeyEntry;
 bool passkeyEntryActive = false;
-bool liveViewLocked = false;
 bool levelGuideEnabled = true;
-rvf::LiveViewMode liveViewMode = rvf::LiveViewMode::Automatic;
+bool liveViewRequested = true;
 int8_t deviceBatteryPercent = -1;
 bool deviceCharging = false;
 bool devicePowerSampleFrameBoundary = false;
@@ -138,7 +137,6 @@ rvf::AppFlowActions makeAppFlowActions();
 bool cameraWifiConnectGuard();
 int32_t pollPasskeyButtonEntry(RicohPasskeyPollAction action);
 void toggleDisplayMirror();
-void toggleLiveViewLock();
 bool beginSelectedCameraPairing();
 
 bool isGr2WifiOnlyProfile() {
@@ -717,20 +715,6 @@ void toggleDisplayMirror() {
   Serial.printf("Display: mirrored=%d persisted=%d\n",
                 mirrored ? 1 : 0,
                 persisted ? 1 : 0);
-}
-
-void toggleLiveViewLock() {
-  // The UI may already have rendered the portrait remote scene one loop before
-  // serviceCameraFlowIfNeeded() acts on the orientation change. Keep that
-  // one-loop handoff available for a Button B triple-click while the underlying
-  // LiveView session is still active.
-  if (!liveViewLocked && !appController.isPreviewActive()) {
-    Serial.println("LiveView lock: ignored outside LiveView");
-    return;
-  }
-  liveViewLocked = !liveViewLocked;
-  liveViewMode = rvf::LiveViewMode::Automatic;
-  Serial.printf("LiveView lock: enabled=%d\n", liveViewLocked ? 1 : 0);
 }
 
 bool ensureCameraPowerReadyForWifi(const char* source) {
@@ -1553,8 +1537,7 @@ bool restoreBleAfterPreviewPark(const char* reason) {
 }
 
 bool cameraWifiConnectGuard() {
-  // GrWifi polls this guard during a blocking STA connection attempt. Keep the
-  // IMU/UI sampler alive so a stable turn to portrait can cancel the attempt.
+  // Keep the display and preview request current during the STA connection.
   updateUi();
   return bleStillConnectedForWifi() && appController.previewRequested();
 }
@@ -1968,7 +1951,7 @@ rvf::AppFlowActions makeAppFlowActions() {
   actions.openLiveView = openLiveViewForController;
   actions.closeLiveViewForPause = closeLiveViewForPause;
   if (cameraProfile.protocolGeneration == RicohProtocolGeneration::Gr4Family &&
-      liveViewMode == rvf::LiveViewMode::Off) {
+      !liveViewRequested) {
     actions.previewWifiGraceMs = WIFI_GR4_LIVE_VIEW_PAUSE_GRACE_MS;
   }
   actions.onLiveViewOpened = onLiveViewOpenedForController;
@@ -2097,11 +2080,8 @@ rvf::UiSnapshot makeUiSnapshot() {
   return snapshot;
 }
 
-rvf::UiOrientation sampleUiOrientation(uint32_t nowMs) {
-  if (!rvf::UiTheme::kOrientationEnabled || !imuAvailable) {
-    // Without posture input, preserve the historical full connection flow.
-    return rvf::UiOrientation::Landscape;
-  }
+void sampleLevel(uint32_t nowMs) {
+  if (!imuAvailable) return;
   if ((nowMs - lastOrientationSampleAt) >= rvf::UiTheme::kOrientationSampleMs) {
     lastOrientationSampleAt = nowMs;
     M5.Imu.update();
@@ -2109,28 +2089,22 @@ rvf::UiOrientation sampleUiOrientation(uint32_t nowMs) {
     float accelY = 0.0f;
     float accelZ = 0.0f;
     if (M5.Imu.getAccel(&accelX, &accelY, &accelZ)) {
-      orientationTracker.update(accelX, accelY, accelZ, nowMs);
+      orientationTracker.sample(accelX, accelY, accelZ, nowMs);
     }
   }
-  return orientationTracker.orientation();
 }
 
 void updateUi(const ButtonEvents& input) {
   currentUiInput = input;
   const uint32_t nowMs = millis();
   const rvf::UiSnapshot snapshot = makeUiSnapshot();
-  const rvf::UiOrientation sensedOrientation = sampleUiOrientation(nowMs);
-  const rvf::UiOrientation orientation = rvf::UiCoordinator::resolvePreviewOrientation(
-      sensedOrientation, liveViewLocked, liveViewMode);
-  // GR II has no low-power BLE shutter plane. Keep its Wi-Fi/HTTP stream alive
-  // in portrait too so Button A remains usable; the UI already skips JPEG
-  // decode while portrait and resumes rendering immediately after rotation.
+  sampleLevel(nowMs);
+  // GR II needs Wi-Fi and the HTTP stream for its shutter even with the preview hidden.
   appController.setPreviewRequested(!pairingGuide.active() &&
                                     !gr2ProvisioningPreparing &&
                                     !gr2Provisioning.active() &&
-                                    (isGr2WifiOnlyProfile() ||
-                                     orientation == rvf::UiOrientation::Landscape));
-  uiCoordinator.update(snapshot, input, orientation, nowMs);
+                                    (isGr2WifiOnlyProfile() || liveViewRequested));
+  uiCoordinator.update(snapshot, input, liveViewRequested, nowMs);
   ui.render(uiCoordinator.viewModel());
   uiSound.play(uiCoordinator.consumeSound(), nowMs);
   uiSound.update(nowMs);
@@ -2178,7 +2152,7 @@ void onJpegFrame(const uint8_t* data, size_t len, void*) {
 
   if (!uiCoordinator.shouldRenderLivePreview()) {
     // The stream remains active and all watchdog/frame timestamps continue to
-    // advance while portrait UI intentionally skips JPEG decode and display.
+    // advance while the remote shutter UI skips JPEG decode and display.
     lastFrameAt = millis();
     return;
   }
@@ -2234,8 +2208,7 @@ void resetBlePairingFromKey2() {
   uiCoordinator.notifyResetTriggered(millis());
   updateUi();
   cameraRecoveryInProgress = true;
-  liveViewLocked = false;
-  liveViewMode = rvf::LiveViewMode::Automatic;
+  liveViewRequested = true;
   unparkBleIfNeeded("pairing reset");
 
   Serial.println(resettingGr2
@@ -2547,7 +2520,7 @@ void handleButtons() {
   if (pairingGuide.active()) {
     const rvf::PairingGuideAction action = pairingGuide.handle(events);
     // Never forward guide A/B input into the global UI command/animation
-    // pipeline. This prevents shutter, mirror, LiveView lock and reset actions.
+    // pipeline. This prevents shutter, display and reset actions.
     if (action == rvf::PairingGuideAction::Confirmed) {
       (void)beginSelectedCameraPairing();
     } else {
@@ -2563,20 +2536,13 @@ void handleButtons() {
     return;
   }
 
-  if (command == rvf::UserCommand::ToggleLiveView) {
-    const rvf::UiOrientation orientation = rvf::UiCoordinator::resolvePreviewOrientation(
-        sampleUiOrientation(millis()), liveViewLocked, liveViewMode);
-    const bool enable = orientation == rvf::UiOrientation::Portrait;
-    liveViewMode = enable ? rvf::LiveViewMode::On : rvf::LiveViewMode::Off;
-    Serial.printf("LiveView: manual %s\n", enable ? "on" : "off");
+  if (command == rvf::UserCommand::ToggleLiveView || command == rvf::UserCommand::RemoteShutterOnly) {
+    liveViewRequested = command == rvf::UserCommand::ToggleLiveView && !liveViewRequested;
+    Serial.printf("LiveView: manual %s\n", liveViewRequested ? "on" : "off");
   }
 
   if (command == rvf::UserCommand::ToggleDisplayMirror) {
     toggleDisplayMirror();
-  }
-
-  if (command == rvf::UserCommand::ToggleLiveViewLock) {
-    toggleLiveViewLock();
   }
 
   if (command == rvf::UserCommand::ToggleLevelGuide) {
@@ -2794,11 +2760,9 @@ void setup() {
   }
   uiCoordinator.begin(millis());
   orientationTracker.reset(rvf::UiOrientation::Portrait, millis());
-  imuAvailable = rvf::UiTheme::kOrientationEnabled && M5.Imu.isEnabled();
+  imuAvailable = M5.Imu.isEnabled();
   orientationTracker.setAvailable(imuAvailable);
-  Serial.printf("UI: IMU %s; fallback=%s\n",
-                imuAvailable ? "ready" : "unavailable",
-                imuAvailable ? "none" : "preview landscape / status portrait");
+  Serial.printf("UI: IMU %s\n", imuAvailable ? "ready" : "unavailable");
   Serial.printf("UI: sound %s\n", uiSound.begin() ? "ready" : "disabled/unavailable");
   ui.showBoot(rvf::AppConfig::Ui::kBootMessage);
   waitForSerialConsole();

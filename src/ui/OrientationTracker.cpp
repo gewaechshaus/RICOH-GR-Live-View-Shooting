@@ -63,8 +63,8 @@ bool OrientationTracker::levelAngles(uint32_t nowMs,
     return true;
 }
 
-bool OrientationTracker::update(float accelX, float accelY, float accelZ, uint32_t nowMs) {
-    if (!_available) return false;
+void OrientationTracker::sample(float accelX, float accelY, float accelZ, uint32_t nowMs) {
+    if (!_available) return;
     _lastSampleAtMs = nowMs;
 
     if (!_initialized) {
@@ -78,6 +78,11 @@ bool OrientationTracker::update(float accelX, float accelY, float accelZ, uint32
         _filteredY += alpha * (accelY - _filteredY);
         _filteredZ += alpha * (accelZ - _filteredZ);
     }
+}
+
+bool OrientationTracker::update(float accelX, float accelY, float accelZ, uint32_t nowMs) {
+    if (!_available) return false;
+    sample(accelX, accelY, accelZ, nowMs);
 
     const UiOrientation nextCandidate = classify(_filteredX, _filteredY);
     if (nextCandidate == _orientation) {

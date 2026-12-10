@@ -36,11 +36,11 @@ See the [project architecture](docs/project_overview.md), [BLE protocol notes](d
 - First-time model guide with an isolated GR II Wi-Fi-only path and GR III/IV BLE paths.
 - Persistent camera BLE identity, bond, protocol profile, and Wi-Fi parameters, with direct-address reconnect on later boots.
 - One Button A press sends one autofocus-and-capture operation; the GR III no longer needs a second press.
-- Portrait keeps BLE shutter control available and turns the camera AP off; landscape re-enables the AP, joins Wi-Fi, and starts LiveView.
+- The display stays in landscape. Button B switches between LiveView and the remote shutter.
 - Both GR III and GR IV keep BLE connected during LiveView for deterministic autofocus and shutter operation.
 - Leaving LiveView first attempts HTTP WLAN Finish, disconnects the StickS3 Wi-Fi STA, then turns the camera AP off over BLE.
-- Button B single-click turns LiveView on or off regardless of orientation, double-click toggles mirroring, triple-click toggles LiveView Lock, four clicks toggle the level guide, and a three-second hold clears pairing.
-- IMU low-pass filtering, hysteresis, and stabilization timing to prevent orientation chatter.
+- Button B single-click toggles LiveView, double-click toggles mirroring, triple-click selects the remote shutter, four clicks toggle the level guide, and a three-second hold clears pairing.
+- Filtered IMU readings drive the two-axis level guide.
 - 256 KB PSRAM frame buffer, 8192-byte stream buffer, and ESP32-S3-optimized JPEG decoding.
 - Wi-Fi, MJPEG stream, and valid-frame watchdogs with automatic LiveView recovery.
 - Camera standby guard that prevents repeated scanning or WLAN writes from waking the camera unexpectedly.
@@ -107,7 +107,7 @@ GR II support has been verified on real camera hardware.
 5. StickS3 saves the credentials to NVS, closes the setup network, and joins the camera without any BLE scan or pairing. Hold Button B to clear the profile and configure it again.
 6. Following the [official GR Remote](https://www.ricoh-imaging.co.jp/english/products/gr_remote/index.html), LiveView uses `/v1/liveview`. Button A uses `/v1/camera/shoot?af=camera`, with the official `shoot/start` + `shoot/finish` fallback.
 
-GR II keeps its HTTP stream alive in portrait so the Wi-Fi shutter remains available, while skipping JPEG decode and drawing. The firmware never sends the official `/v1/device/finish` command during handoff because that command powers the camera off.
+GR II keeps its HTTP stream alive in Remote Shutter Only so the Wi-Fi shutter remains available, while skipping JPEG decode and drawing. The firmware never sends the official `/v1/device/finish` command during handoff because that command powers the camera off.
 
 ### GR III / GR IV Pairing
 
@@ -143,7 +143,7 @@ GR IV Family retains its Legacy security configuration and fixed passkey `123456
 | Button A | Camera sleep guard | Request one safe manual reconnect without taking a picture |
 | Button B single-click | Normal UI | Turn LiveView on or off regardless of orientation |
 | Button B double-click | Normal UI | Toggle and persist LiveView image mirroring |
-| Button B triple-click | LiveView | Toggle LiveView Lock; a locked preview stays active in portrait |
+| Button B triple-click | Normal UI | Select Remote Shutter Only. Single-click B to resume LiveView. |
 | Button B four clicks | Normal UI | Toggle and save the level line shown in LiveView |
 | Hold Button B for three seconds | Paired state | Clear camera profile, Wi-Fi cache, and BLE bonds, then return to the pairing guide |
 | Hold the power button for about 1.2 seconds | Any state | Power off the StickS3 |
@@ -152,23 +152,23 @@ The level guide rotates with camera roll and moves vertically with pitch. It is 
 
 Holding Button A for more than 300 ms shows focus animation and sound feedback, but the camera command is still sent only once.
 
-## Orientation and Camera AP Lifecycle
+## LiveView and Camera AP Lifecycle
 
-### Portrait: BLE Shutter
+### Remote Shutter
 
 - BLE remains connected for autofocus, shutter, and camera-state handling.
 - With a valid Wi-Fi cache, the firmware does not enable the AP merely to read the same values again.
 - First pairing may briefly enable the AP to retrieve parameters, then immediately turns it off over BLE.
 - Returning from LiveView closes the HTTP stream, disconnects StickS3 Wi-Fi, and sends the generation-specific WLAN OFF command for both GR III and GR IV.
 
-### Landscape: LiveView
+### LiveView
 
 - The camera AP is re-enabled over BLE.
 - Cached SSID, BSSID, and channel are tried first; a failed fast path falls back to fresh BLE parameters.
 - The firmware opens the `/v1/liveview` MJPEG stream and defers `/v1/props` until after the first frame.
 - BLE stays connected on both GR III and GR IV, so Button A continues to use the BLE AF shutter.
 
-Orientation must remain stable for about 500 ms before switching. If the IMU is unavailable, the firmware falls back to landscape preview mode. On boot, preview follows orientation. A single B click switches the current preview on or off and overrides orientation and lock. Triple-click B during LiveView to return control to LiveView Lock. Unlocking restores automatic orientation. When paused, GR III and GR IV close the stream and keep the BLE shutter ready. On GR IV, a manual pause keeps Wi-Fi connected for up to 30 seconds so LiveView can restart without enabling or joining Wi-Fi again. After 30 seconds, camera Wi-Fi turns off. An automatic return to portrait still turns off camera Wi-Fi immediately. GR II hides the preview but keeps Wi-Fi and the stream active for the HTTP shutter.
+LiveView starts enabled on boot. A single B click toggles it. Triple-click B to enter Remote Shutter Only, then single-click B to resume. When paused, GR III and GR IV close the stream and keep the BLE shutter ready. On GR IV, a manual pause keeps Wi-Fi connected for up to 30 seconds so LiveView can restart without enabling or joining Wi-Fi again. After 30 seconds, camera Wi-Fi turns off. GR II hides the preview but keeps Wi-Fi and the stream active for the HTTP shutter.
 
 ## GR III and GR IV Protocol Differences
 
@@ -203,13 +203,13 @@ flowchart TD
     F --> G{Camera state allows WLAN?}
     G -->|No| H[Camera Sleep Guard]
     G -->|Yes| I[Read or reuse Wi-Fi parameters]
-    I --> J{Landscape or LiveView Lock?}
+    I --> J{LiveView enabled?}
     J -->|No| K[Camera AP off / BLE shutter ready]
     J -->|Yes| L[Enable AP and join camera Wi-Fi]
     L --> M
-    M -->|Portrait and unlocked| N[HTTP Finish / Wi-Fi disconnect / BLE WLAN OFF]
+    M -->|Remote shutter selected| N[HTTP Finish / Wi-Fi disconnect / BLE WLAN OFF]
     N --> K
-    K -->|Landscape| L
+    K -->|B pressed to resume| L
 ```
 
 ## Build and Test
@@ -245,20 +245,20 @@ Automated coverage includes protocol detection, security profiles, pairing recov
 - If the StickS3 was removed on the camera, also hold B for three seconds on the StickS3 to clear the stale local bond.
 - GR III Family must use the six-digit code currently shown by the camera, not the GR IV fixed code.
 
-### Landscape Does Not Start LiveView
+### LiveView Does Not Start
 
 - Confirm that the device is not in the camera sleep guard or pairing guide.
-- Hold landscape for at least 500 ms; click B once from the remote shutter screen to start LiveView regardless of orientation.
+- Click B once from the remote shutter screen to start LiveView.
 - At 115200 baud, check the log for BLE WLAN ON, Wi-Fi connection, and `/v1/liveview` status.
 
-### Camera AP Remains after Returning to Portrait
+### Camera AP Remains after Pausing LiveView
 
-The normal log shows HTTP WLAN Finish, local Wi-Fi disconnect, then BLE WLAN deactivation. The camera may need a short time to stop advertising its AP. If it persists, record the camera model, firmware version, and complete orientation-transition log.
+On GR IV, the camera AP remains available for up to 30 seconds after pausing. The log then shows HTTP WLAN Finish, local Wi-Fi disconnect, and BLE WLAN deactivation. If the AP persists, record the camera model, firmware version, and complete transition log.
 
 ## Project Layout
 
 - [src/main.cpp](src/main.cpp): hardware initialization, main loop, and business-action adapters.
-- [src/app/](src/app/): connection, orientation, AP, and LiveView state machine.
+- [src/app/](src/app/): connection, camera AP, and LiveView state machine.
 - [src/ricoh/](src/ricoh/) and [src/ricoh_ble_client.cpp](src/ricoh_ble_client.cpp): GR III/GR IV protocol routing and BLE implementation.
 - [src/services/](src/services/): BLE, Wi-Fi, LiveView, and shutter services.
 - [src/ui/](src/ui/): pairing guide, buttons, orientation, animation, sound, and scene coordination.

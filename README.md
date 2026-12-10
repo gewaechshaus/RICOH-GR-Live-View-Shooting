@@ -36,11 +36,11 @@ GR III/IV 使用 BLE 完成机型识别、配对、WLAN 控制与快门，GR II 
 - 首次机型引导，GR II Wi-Fi-only 与 GR III/IV BLE 路径完全隔离。
 - 保存相机 BLE 身份、Bond、协议 Profile 和 Wi-Fi 参数，后续优先按地址快速重连。
 - Button A 一次按下只触发一次自动对焦并拍摄，GR III 不再需要按第二次。
-- 竖持保持 BLE 快门可用并关闭相机 AP；横持重新开启 AP、连接 Wi-Fi 并启动 LiveView。
+- 屏幕固定横向显示。通过 Button B 在 LiveView 与遥控快门之间切换。
 - GR III 与 GR IV 在 LiveView 期间都保持 BLE，确保对焦快门路径稳定。
 - 退出 LiveView 时先尝试 HTTP WLAN Finish，再断开 StickS3 Wi-Fi，最后通过 BLE 关闭相机 AP。
-- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击锁定 LiveView、四击开关水平仪、长按 3 秒清除配对。
-- IMU 姿态滤波、滞回和稳定时间控制，减少横竖屏临界角度抖动。
+- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击进入仅遥控快门模式、四击开关水平仪、长按 3 秒清除配对。
+- 双轴水平仪使用经过滤波的 IMU 数据。
 - 256 KB PSRAM 帧缓冲、8192 字节流缓冲和 ESP32-S3 优化 JPEG 解码。
 - Wi-Fi、MJPEG 数据流和有效帧看门狗，LiveView 异常时自动恢复连接。
 - 相机待机保护，避免设备持续扫描或写入 WLAN 导致相机被意外唤醒。
@@ -107,7 +107,7 @@ GR II 支持已在真实相机上验证通过。
 5. StickS3 将凭据保存到 NVS、关闭配网热点并连接相机；整个过程不执行 BLE 扫描或配对。长按 Button B 清除 Profile 后可以重新配网。
 6. 固件参考[官方 GR Remote](https://www.ricoh-imaging.co.jp/english/products/gr_remote/index.html)使用 `/v1/liveview`，Button A 通过 `/v1/camera/shoot?af=camera` 拍摄；需要时自动回退到 `shoot/start` + `shoot/finish`。
 
-GR II 为保持 Wi-Fi 快门可用，会在竖持时继续维持 HTTP 流，但跳过 JPEG 解码与绘制。退出或重置时不会调用官方 `/v1/device/finish`，因为该接口会关闭相机。
+GR II 为保持 Wi-Fi 快门可用，会在仅遥控快门模式下继续维持 HTTP 流，但跳过 JPEG 解码与绘制。退出或重置时不会调用官方 `/v1/device/finish`，因为该接口会关闭相机。
 
 ### GR III / GR IV 配对
 
@@ -143,30 +143,30 @@ GR IV Family 保留原有 Legacy 安全配置和固定 Passkey `123456`。固件
 | Button A | 相机休眠保护 | 请求一次安全的手动重连，不触发拍摄 |
 | Button B 单击 | 正常界面 | 开关 LiveView，不受姿态限制 |
 | Button B 双击 | 正常界面 | 切换并保存 LiveView 画面镜像 |
-| Button B 三击 | LiveView | 开关 LiveView Lock；锁定后转为竖持仍保持预览 |
+| Button B 三击 | 正常界面 | 进入仅遥控快门模式，单击 B 恢复 LiveView |
 | Button B 四击 | 正常界面 | 开关并保存 LiveView 水平仪 |
 | Button B 长按 3 秒 | 已配对状态 | 清除相机 Profile、Wi-Fi 缓存和 BLE Bonds，然后返回配对引导 |
 | 电源键长按约 1.2 秒 | 任意状态 | 关闭 StickS3 |
 
 Button A 按住超过 300 ms 会显示对焦动画和声音反馈，但拍摄命令仍只发送一次。
 
-## 横竖屏与相机 AP
+## LiveView 与相机 AP
 
-### 竖持：蓝牙快门
+### 仅遥控快门
 
 - 保持 BLE 连接，用于对焦、快门和相机状态处理。
 - 已有有效 Wi-Fi 缓存时不会为了重复读取参数而开启 AP。
 - 首次配对需要读取参数时会短暂开启 AP，读取完成后立即通过 BLE 关闭。
-- 从 LiveView 切回竖持时关闭 HTTP 流、断开 StickS3 Wi-Fi，并对 GR III/GR IV 发送各自的 WLAN OFF 命令。
+- 结束 LiveView 时关闭 HTTP 流、断开 StickS3 Wi-Fi，并对 GR III/GR IV 发送各自的 WLAN OFF 命令。
 
-### 横持：LiveView
+### LiveView
 
 - 通过 BLE 重新开启相机 AP。
 - 优先使用缓存的 SSID、BSSID 和信道快速连接；失败后回退到最新 BLE 参数。
 - 打开 `/v1/liveview` MJPEG 流，并在首帧后延迟读取 `/v1/props`。
 - BLE 在 GR III 和 GR IV 上都保持连接，Button A 继续走 BLE AF 快门。
 
-设备姿态需要稳定约 500 ms 才切换；如果 IMU 不可用，固件按横屏预览模式运行。开机后预览随姿态切换。单击 B 可直接开关预览，覆盖姿态和锁定状态。预览时三击 B 将预览交回 LiveView Lock 控制，解锁后恢复自动姿态切换。暂停时，GR III/IV 会关闭预览并保留蓝牙快门。GR IV 手动暂停后会保持 Wi-Fi 连接最多 30 秒，期间可直接恢复预览。30 秒后关闭相机 Wi-Fi。自动转为竖持仍会立即关闭 Wi-Fi。GR II 只隐藏预览，继续保留 Wi-Fi 和 HTTP 快门。
+开机时默认启用 LiveView。单击 B 可开关预览，三击 B 进入仅遥控快门模式，随后单击 B 恢复预览。暂停时，GR III/IV 会关闭预览并保留蓝牙快门。GR IV 手动暂停后会保持 Wi-Fi 连接最多 30 秒，期间可直接恢复预览。30 秒后关闭相机 Wi-Fi。GR II 只隐藏预览，继续保留 Wi-Fi 和 HTTP 快门。
 
 ## GR III 与 GR IV 的协议差异
 
@@ -201,13 +201,13 @@ flowchart TD
     F --> G{相机状态允许 WLAN?}
     G -->|否| H[Camera Sleep Guard]
     G -->|是| I[读取或复用 Wi-Fi 参数]
-    I --> J{横持或 LiveView Lock?}
+    I --> J{是否启用 LiveView?}
     J -->|否| K[关闭相机 AP / 保持 BLE 快门]
     J -->|是| L[开启 AP并连接相机 Wi-Fi]
     L --> M
-    M -->|转回竖持且未锁定| N[HTTP Finish / 断开 Wi-Fi / BLE WLAN OFF]
+    M -->|进入遥控快门模式| N[HTTP Finish / 断开 Wi-Fi / BLE WLAN OFF]
     N --> K
-    K -->|转为横持| L
+    K -->|单击 B 恢复| L
 ```
 
 ## 构建与测试
@@ -243,20 +243,20 @@ pio run -e m5stack-sticks3
 - 如果相机端已经删除 StickS3，设备端也需长按 B 3 秒清除旧 Bond 后重新配对。
 - GR III Family 应输入相机当前显示的六位码；不要使用 GR IV 的固定码。
 
-### 横持没有进入 LiveView
+### 无法启动 LiveView
 
 - 确认没有处于相机休眠保护或配对引导页面。
-- 保持横持至少 500 ms；也可在遥控快门界面单击 B，不受姿态限制地开启预览。
+- 在遥控快门界面单击 B 开启预览。
 - 使用 115200 波特率日志检查 BLE WLAN ON、Wi-Fi 连接和 `/v1/liveview` 状态。
 
-### 切回竖持后相机 AP 仍存在
+### 暂停 LiveView 后相机 AP 仍存在
 
-正常日志应先出现 HTTP WLAN Finish，随后出现 Wi-Fi 断开和 BLE WLAN deactivation。相机可能需要短暂时间停止广播；如果持续存在，请记录相机型号、固件版本和完整切换日志。
+GR IV 暂停预览后会保留相机 AP 最多 30 秒。之后日志应出现 HTTP WLAN Finish、Wi-Fi 断开和 BLE WLAN deactivation。如果 AP 持续存在，请记录相机型号、固件版本和完整切换日志。
 
 ## 项目结构
 
 - [src/main.cpp](src/main.cpp)：硬件初始化、主循环和业务动作适配。
-- [src/app/](src/app/)：连接、姿态、AP 和 LiveView 状态机。
+- [src/app/](src/app/)：连接、相机 AP 和 LiveView 状态机。
 - [src/ricoh/](src/ricoh/) 与 [src/ricoh_ble_client.cpp](src/ricoh_ble_client.cpp)：GR III/GR IV 协议路由和 BLE 实现。
 - [src/services/](src/services/)：BLE、Wi-Fi、LiveView 和快门服务。
 - [src/ui/](src/ui/)：配对引导、按键、姿态、动画、声音和场景协调。

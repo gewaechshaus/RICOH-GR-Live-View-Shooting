@@ -14,12 +14,6 @@ struct LevelAngles {
     float pitch = 0.0f;
 };
 
-enum class LiveViewMode : uint8_t {
-    Automatic,
-    Off,
-    On,
-};
-
 enum class ConnectionIcon : uint8_t {
     Search,
     Bluetooth,

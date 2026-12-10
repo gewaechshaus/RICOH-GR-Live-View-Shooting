@@ -19,6 +19,7 @@ public:
     explicit OrientationTracker(UiOrientation initial = UiOrientation::Portrait);
 
     void reset(UiOrientation orientation, uint32_t nowMs = 0);
+    void sample(float accelX, float accelY, float accelZ, uint32_t nowMs);
     bool update(float accelX, float accelY, float accelZ, uint32_t nowMs);
     void setAvailable(bool available) { _available = available; }
 

@@ -802,21 +802,21 @@ void testUiMapsAppStatesToScenes() {
   snapshot.appState = rvf::AppState::BleScan;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::Pairing),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Portrait)));
+                            snapshot, false)));
 
   snapshot.appState = rvf::AppState::ConnectingBle;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::Connecting),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Portrait)));
+                            snapshot, false)));
 
   snapshot.appState = rvf::AppState::PreviewRunning;
   snapshot.previewRunning = true;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::RemoteReady),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Portrait)));
+                            snapshot, false)));
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::LivePreview),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Landscape)));
+                            snapshot, true)));
 }
 
 void testUiPropagatesDeviceChargingIndicator() {
@@ -828,13 +828,13 @@ void testUiPropagatesDeviceChargingIndicator() {
   snapshot.deviceCharging = true;
 
   coordinator.begin(0);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 1);
+  coordinator.update(snapshot, input, false, 1);
 
   TEST_ASSERT_EQUAL_INT8(68, coordinator.viewModel().deviceBatteryPercent);
   TEST_ASSERT_TRUE(coordinator.viewModel().deviceCharging);
 
   snapshot.deviceCharging = false;
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 2);
+  coordinator.update(snapshot, input, false, 2);
   TEST_ASSERT_FALSE(coordinator.viewModel().deviceCharging);
 }
 
@@ -844,19 +844,19 @@ void testConnectingStatusDistinguishesBluetoothWifiAndLiveView() {
   coordinator.begin(0);
 
   snapshot.appState = rvf::AppState::ConnectingBle;
-  coordinator.update(snapshot, {}, rvf::UiOrientation::Portrait, 100);
+  coordinator.update(snapshot, {}, false, 100);
   TEST_ASSERT_EQUAL_STRING("Connecting Bluetooth", coordinator.viewModel().connectionStatus);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::ConnectionIcon::Bluetooth),
                         static_cast<int>(coordinator.viewModel().connectionIcon));
 
   snapshot.appState = rvf::AppState::ConnectingWifi;
-  coordinator.update(snapshot, {}, rvf::UiOrientation::Portrait, 200);
+  coordinator.update(snapshot, {}, false, 200);
   TEST_ASSERT_EQUAL_STRING("Connecting Wi-Fi", coordinator.viewModel().connectionStatus);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::ConnectionIcon::Wifi),
                         static_cast<int>(coordinator.viewModel().connectionIcon));
 
   snapshot.appState = rvf::AppState::PreviewStarting;
-  coordinator.update(snapshot, {}, rvf::UiOrientation::Portrait, 300);
+  coordinator.update(snapshot, {}, false, 300);
   TEST_ASSERT_EQUAL_STRING("Starting live view", coordinator.viewModel().connectionStatus);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::ConnectionIcon::Monitor),
                         static_cast<int>(coordinator.viewModel().connectionIcon));
@@ -869,12 +869,12 @@ void testConnectingDotsOnlyMergeAfterBleConnects() {
   snapshot.appState = rvf::AppState::ConnectingBle;
   snapshot.bleConnected = false;
   coordinator.begin(0);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 5000);
+  coordinator.update(snapshot, input, false, 5000);
   TEST_ASSERT_FALSE(coordinator.viewModel().bleConnected);
   TEST_ASSERT_TRUE(coordinator.viewModel().sceneProgress < 0.94f);
 
   snapshot.bleConnected = true;
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 5001);
+  coordinator.update(snapshot, input, false, 5001);
   TEST_ASSERT_TRUE(coordinator.viewModel().bleConnected);
   TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, coordinator.viewModel().sceneProgress);
 }
@@ -887,7 +887,7 @@ void testUiScenePriority() {
   snapshot.resettingPairing = true;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::ResetPairing),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Landscape)));
+                            snapshot, true)));
 }
 
 void testPairingGuideOverridesConnectionScene() {
@@ -897,12 +897,12 @@ void testPairingGuideOverridesConnectionScene() {
   snapshot.pairingGuideGr2Selected = true;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::PairingGuide),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Landscape)));
+                            snapshot, true)));
 
   rvf::UiCoordinator coordinator;
   coordinator.begin(0);
   rvf::ButtonEvents input;
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 1);
+  coordinator.update(snapshot, input, false, 1);
   TEST_ASSERT_TRUE(coordinator.viewModel().pairingGuideGr2Selected);
   TEST_ASSERT_FALSE(coordinator.viewModel().pairingGuideGr4Selected);
 }
@@ -917,20 +917,20 @@ void testWifiProvisioningOverridesPairingAndPropagatesPortalDetails() {
   snapshot.provisioningUrl = "http://192.168.4.1";
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::WifiProvisioning),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Landscape)));
+                            snapshot, true)));
 
   rvf::UiCoordinator coordinator;
   rvf::ButtonEvents input;
   coordinator.begin(0);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Landscape, 1);
+  coordinator.update(snapshot, input, true, 1);
   TEST_ASSERT_EQUAL_STRING("GR-II-Setup-1234", coordinator.viewModel().provisioningSsid);
   TEST_ASSERT_EQUAL_STRING("GR288888", coordinator.viewModel().provisioningPassword);
   TEST_ASSERT_EQUAL_STRING("http://192.168.4.1", coordinator.viewModel().provisioningUrl);
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiOrientation::Portrait),
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiOrientation::Landscape),
                         static_cast<int>(coordinator.viewModel().orientation));
 
   snapshot.wifiProvisioningPreparing = true;
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 2);
+  coordinator.update(snapshot, input, false, 2);
   TEST_ASSERT_TRUE(coordinator.viewModel().wifiProvisioningPreparing);
 }
 
@@ -1068,43 +1068,27 @@ void testLevelUsesTheCalibratedCameraAxesAndRejectsStaleSamples() {
   TEST_ASSERT_FALSE(tracker.levelAngles(700, mount, angles));
 }
 
-void testLiveViewLockForcesLandscapeAndUnlockRestoresPosture() {
-  TEST_ASSERT_EQUAL_INT(
-      static_cast<int>(rvf::UiOrientation::Landscape),
-      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Portrait, true, rvf::LiveViewMode::Automatic)));
-  TEST_ASSERT_EQUAL_INT(
-      static_cast<int>(rvf::UiOrientation::Portrait),
-      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Portrait, false, rvf::LiveViewMode::Automatic)));
-  TEST_ASSERT_EQUAL_INT(
-      static_cast<int>(rvf::UiOrientation::Landscape),
-      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Landscape, false, rvf::LiveViewMode::Automatic)));
-}
-
-void testManualLiveViewOverridesOrientationAndLock() {
-  TEST_ASSERT_EQUAL_INT(
-      static_cast<int>(rvf::UiOrientation::Portrait),
-      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Landscape, true, rvf::LiveViewMode::Off)));
-  TEST_ASSERT_EQUAL_INT(
-      static_cast<int>(rvf::UiOrientation::Landscape),
-      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Portrait, false, rvf::LiveViewMode::On)));
-}
-
-void testActivePreviewOutlivesPortraitUiForLockHandoff() {
-  rvf::AppController controller(rvf::AppState::PreviewRunning);
+void testRemoteShutterAndLiveViewBothStayInLandscape() {
+  rvf::UiCoordinator coordinator;
+  coordinator.begin(0);
   rvf::UiSnapshot snapshot;
   snapshot.appState = rvf::AppState::PreviewRunning;
   snapshot.previewRunning = true;
 
+  coordinator.update(snapshot, {}, false, 1);
   TEST_ASSERT_EQUAL_INT(
       static_cast<int>(rvf::UiScene::RemoteReady),
-      static_cast<int>(rvf::UiCoordinator::selectScene(
-          snapshot, rvf::UiOrientation::Portrait)));
-  TEST_ASSERT_TRUE(controller.isPreviewActive());
+      static_cast<int>(coordinator.viewModel().scene));
+  TEST_ASSERT_FALSE(coordinator.shouldRenderLivePreview());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiOrientation::Landscape),
+                        static_cast<int>(coordinator.viewModel().orientation));
+
+  coordinator.update(snapshot, {}, true, 2);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::LivePreview),
+                        static_cast<int>(coordinator.viewModel().scene));
+  TEST_ASSERT_TRUE(coordinator.shouldRenderLivePreview());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiOrientation::Landscape),
+                        static_cast<int>(coordinator.viewModel().orientation));
 }
 
 void testAnimationProgressAndCompletion() {
@@ -1166,7 +1150,7 @@ void testButtonBDoubleClickTogglesMirrorAfterClickWindow() {
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
 }
 
-void testButtonBTripleClickTogglesLockWithoutOtherCommands() {
+void testButtonBTripleClickSelectsRemoteShutterOnly() {
   rvf::ButtonInput input(3000, 350);
   input.update(false, true, false, 100);
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 160).buttonBClicks);
@@ -1176,7 +1160,7 @@ void testButtonBTripleClickTogglesLockWithoutOtherCommands() {
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 480).buttonBClicks);
   const auto confirmed = input.update(false, false, false, 830);
   TEST_ASSERT_EQUAL_UINT8(3, confirmed.buttonBClicks);
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleLiveViewLock),
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::RemoteShutterOnly),
                         static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
 }
@@ -1245,20 +1229,20 @@ void testShutterOverlaySuccessAndFailureLifecycles() {
   snapshot.appState = rvf::AppState::PreviewRunning;
   snapshot.previewRunning = true;
   rvf::ButtonEvents input;
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 10);
+  coordinator.update(snapshot, input, false, 10);
   coordinator.notifyShutterStarted(50);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 50);
+  coordinator.update(snapshot, input, false, 50);
   TEST_ASSERT_TRUE(coordinator.viewModel().focusActive);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, coordinator.viewModel().focusProgress);
   coordinator.notifyShutterResult(true, 100);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 100);
+  coordinator.update(snapshot, input, false, 100);
   TEST_ASSERT_TRUE(coordinator.viewModel().shutterOverlayActive);
   TEST_ASSERT_FALSE(coordinator.viewModel().shutterFailed);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 400);
+  coordinator.update(snapshot, input, false, 400);
   TEST_ASSERT_FALSE(coordinator.viewModel().shutterOverlayActive);
 
   coordinator.notifyShutterResult(false, 500);
-  coordinator.update(snapshot, input, rvf::UiOrientation::Portrait, 500);
+  coordinator.update(snapshot, input, false, 500);
   TEST_ASSERT_TRUE(coordinator.viewModel().shutterOverlayActive);
   TEST_ASSERT_TRUE(coordinator.viewModel().shutterFailed);
 }
@@ -1270,7 +1254,7 @@ void testSleepSceneOverridesOrientationScene() {
   snapshot.cameraSleepLike = true;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::CameraSleep),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Landscape)));
+                            snapshot, true)));
 }
 
 void testErrorSceneOverridesEveryOrdinaryScene() {
@@ -1281,7 +1265,7 @@ void testErrorSceneOverridesEveryOrdinaryScene() {
   snapshot.resettingPairing = true;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiScene::Error),
                         static_cast<int>(rvf::UiCoordinator::selectScene(
-                            snapshot, rvf::UiOrientation::Landscape, true)));
+                            snapshot, true, true)));
 }
 
 void testDetectsProtocolOnlyFromSafeEvidence() {
@@ -1891,15 +1875,13 @@ int main() {
   RUN_TEST(testOrientationMapsStickS3PhysicalAxes);
   RUN_TEST(testOrientationHysteresisPreventsBoundaryChatter);
   RUN_TEST(testLevelUsesTheCalibratedCameraAxesAndRejectsStaleSamples);
-  RUN_TEST(testLiveViewLockForcesLandscapeAndUnlockRestoresPosture);
-  RUN_TEST(testManualLiveViewOverridesOrientationAndLock);
-  RUN_TEST(testActivePreviewOutlivesPortraitUiForLockHandoff);
+  RUN_TEST(testRemoteShutterAndLiveViewBothStayInLandscape);
   RUN_TEST(testAnimationProgressAndCompletion);
   RUN_TEST(testAnimationElapsedIsMillisWrapSafe);
   RUN_TEST(testButtonBReportsContinuousProgress);
   RUN_TEST(testButtonBSingleClickTogglesLiveViewAfterClickWindow);
   RUN_TEST(testButtonBDoubleClickTogglesMirrorAfterClickWindow);
-  RUN_TEST(testButtonBTripleClickTogglesLockWithoutOtherCommands);
+  RUN_TEST(testButtonBTripleClickSelectsRemoteShutterOnly);
   RUN_TEST(testButtonBFourClicksToggleOnlyTheLevelGuide);
   RUN_TEST(testPairingGuideButtonBAdvancesOnReleaseWithoutPendingCommand);
   RUN_TEST(testButtonBThresholdTriggersOnlyOnce);

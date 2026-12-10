@@ -56,7 +56,7 @@ bool DisplayUi::begin() {
                   static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)));
     _backlight.begin(rvf::UiTheme::kActiveBrightness);
     M5.Display.setBrightness(rvf::UiTheme::kActiveBrightness);
-    if (!createCanvasFor(rvf::UiOrientation::Portrait)) return false;
+    if (!createCanvasFor(rvf::UiOrientation::Landscape)) return false;
     clear(rvf::UiTheme::kBlack);
     pushCanvas();
     return true;
@@ -286,55 +286,55 @@ void DisplayUi::drawBoot(const rvf::UiViewModel& view) {
 }
 
 void DisplayUi::drawPairingGuide(const rvf::UiViewModel& view) {
-    drawCenteredText("PAIR CAMERA", 24, rvf::UiTheme::kWhite);
-    drawCenteredText("B: SELECT", 48, rvf::UiTheme::kGray);
-
-    constexpr int16_t optionX = 12;
-    constexpr int16_t optionWidth = 111;
-    constexpr int16_t optionHeight = 28;
-    constexpr int16_t gr2Y = 70;
-    constexpr int16_t gr3Y = 105;
-    constexpr int16_t gr4Y = 140;
+    drawCenteredText("PAIR CAMERA", 19, rvf::UiTheme::kWhite);
+    constexpr int16_t optionWidth = 62;
+    constexpr int16_t optionHeight = 30;
+    constexpr int16_t gap = 8;
+    constexpr int16_t top = 43;
+    const int16_t left = (_width - 3 * optionWidth - 2 * gap) / 2;
     const bool gr2Selected = view.pairingGuideGr2Selected;
     const bool gr4Selected = view.pairingGuideGr4Selected;
 
-    const auto drawOption = [this, optionX, optionWidth, optionHeight](
-                                const char* label, int16_t y, bool selected) {
+    const auto drawOption = [this, left](const char* label, int16_t index, bool selected) {
+        const int16_t x = left + index * (optionWidth + gap);
         const uint16_t color = selected ? rvf::UiTheme::kGreen : rvf::UiTheme::kDarkGray;
-        _canvas.drawRect(optionX, y, optionWidth, optionHeight, color);
+        _canvas.drawRect(x, top, optionWidth, optionHeight, color);
         if (selected) {
-            _canvas.drawRect(optionX + 1, y + 1, optionWidth - 2, optionHeight - 2, color);
+            _canvas.drawRect(x + 1, top + 1, optionWidth - 2, optionHeight - 2, color);
         }
-        drawCenteredText(label, y + 13, selected ? rvf::UiTheme::kGreen : rvf::UiTheme::kWhite);
+        _canvas.setTextSize(1);
+        _canvas.setTextColor(selected ? rvf::UiTheme::kGreen : rvf::UiTheme::kWhite,
+                             rvf::UiTheme::kBlack);
+        _canvas.setCursor(x + (optionWidth - _canvas.textWidth(label)) / 2, top + 11);
+        _canvas.print(label);
     };
 
-    drawOption("GR II", gr2Y, gr2Selected);
-    drawOption("GR III", gr3Y, !gr2Selected && !gr4Selected);
-    drawOption("GR IV", gr4Y, gr4Selected);
-    drawCenteredText("A: CONFIRM", 181, rvf::UiTheme::kWhite);
+    drawOption("GR II", 0, gr2Selected);
+    drawOption("GR III", 1, !gr2Selected && !gr4Selected);
+    drawOption("GR IV", 2, gr4Selected);
+    drawCenteredText("A: CONFIRM    B: SELECT", 89, rvf::UiTheme::kWhite);
     drawCenteredText(gr2Selected ? "Enable camera WiFi first" : "Power on camera first",
-                     207,
+                     107,
                      rvf::UiTheme::kGray);
 }
 
 void DisplayUi::drawWifiProvisioning(const rvf::UiViewModel& view) {
-    drawCenteredText("GR II WIFI SETUP", 28, rvf::UiTheme::kWhite);
+    drawCenteredText("GR II WIFI SETUP", 14, rvf::UiTheme::kWhite);
     if (view.wifiProvisioningPreparing) {
-        drawCenteredText("SCANNING CAMERA WIFI", 88, rvf::UiTheme::kGreen);
-        drawCenteredText("PLEASE WAIT...", 122, rvf::UiTheme::kGray);
-        drawCenteredText("NO BLUETOOTH", 184, rvf::UiTheme::kDarkGray);
+        drawCenteredText("SCANNING CAMERA WIFI", 54, rvf::UiTheme::kGreen);
+        drawCenteredText("PLEASE WAIT...", 72, rvf::UiTheme::kGray);
         return;
     }
-    drawCenteredText("1. PHONE JOIN", 61, rvf::UiTheme::kGray);
-    drawCenteredText(safeText(view.provisioningSsid, "GR-II-Setup"), 83, rvf::UiTheme::kGreen);
+    drawCenteredText("1. PHONE JOIN", 32, rvf::UiTheme::kGray);
+    drawCenteredText(safeText(view.provisioningSsid, "GR-II-Setup"), 45, rvf::UiTheme::kGreen);
     char passwordLine[40] = {0};
     snprintf(passwordLine, sizeof(passwordLine), "PASSWORD: %s",
              safeText(view.provisioningPassword, "SEE SCREEN"));
-    drawCenteredText(passwordLine, 112, rvf::UiTheme::kGray);
-    drawCenteredText("2. OPEN IN BROWSER", 151, rvf::UiTheme::kGray);
-    drawCenteredText(safeText(view.provisioningUrl, "http://192.168.4.1"), 174,
+    drawCenteredText(passwordLine, 58, rvf::UiTheme::kGray);
+    drawCenteredText("2. OPEN IN BROWSER", 77, rvf::UiTheme::kGray);
+    drawCenteredText(safeText(view.provisioningUrl, "http://192.168.4.1"), 90,
                      rvf::UiTheme::kGreen);
-    drawCenteredText("HOLD B: CANCEL", 211, rvf::UiTheme::kDarkGray);
+    drawCenteredText("HOLD B: CANCEL", 111, rvf::UiTheme::kDarkGray);
 }
 
 void DisplayUi::drawConnecting(const rvf::UiViewModel& view) {
@@ -347,12 +347,11 @@ void DisplayUi::drawConnecting(const rvf::UiViewModel& view) {
 void DisplayUi::drawRemote(const rvf::UiViewModel& view) {
     const int16_t centerY = _height / 2;
     const uint16_t tint = view.focusActive ? rvf::UiTheme::kGreen : rvf::UiTheme::kWhite;
-    drawStatusIcon(status_icons::kCamera, centerY, tint);
-    drawCenteredText("Remote shutter", centerY - 54, rvf::UiTheme::kWhite);
-    drawCenteredText("A: Photo", centerY + 40, rvf::UiTheme::kWhite);
-    drawCenteredText("B: Live view on", centerY + 56, rvf::UiTheme::kWhite);
+    drawStatusIcon(status_icons::kCamera, centerY - 7, tint);
+    drawCenteredText("Remote shutter", centerY - 47, rvf::UiTheme::kWhite);
+    drawCenteredText("A: Photo    B: Live view", centerY + 26, rvf::UiTheme::kWhite);
     if (view.wifiReadyForResume) {
-        drawCenteredText("Wi-Fi ready", centerY + 75, rvf::UiTheme::kGreen);
+        drawCenteredText("Wi-Fi ready", centerY + 43, rvf::UiTheme::kGreen);
     }
     drawBatteryIndicator(view);
 }
@@ -380,8 +379,8 @@ void DisplayUi::drawSleep(const rvf::UiViewModel& view) {
     const int16_t centerY = _height / 2;
     const int16_t drift = static_cast<int16_t>(10.0f * view.sleepProgress);
     drawStatusIcon(status_icons::kMoon, centerY - drift, rvf::UiTheme::kSleepGray);
-    drawCenteredText("Camera not ready", centerY + 42, rvf::UiTheme::kWhite);
-    drawCenteredText("A: Reconnect", centerY + 59, rvf::UiTheme::kGray);
+    drawCenteredText("Camera not ready", centerY + 33, rvf::UiTheme::kWhite);
+    drawCenteredText("A: Reconnect", centerY + 50, rvf::UiTheme::kGray);
 }
 
 void DisplayUi::drawDisconnected(const rvf::UiViewModel& view) {
@@ -434,7 +433,7 @@ void DisplayUi::drawBatteryIndicator(const rvf::UiViewModel& view) {
 
 void DisplayUi::drawShutterOverlay(const rvf::UiViewModel& view) {
     if (!view.shutterOverlayActive) return;
-    if (_orientation == rvf::UiOrientation::Portrait) {
+    if (view.scene != rvf::UiScene::LivePreview) {
         const float intensity = 1.0f - rvf::uiEaseOut(view.overlayProgress);
         _canvas.fillScreen(view.shutterFailed ?
                                static_cast<uint16_t>((static_cast<uint16_t>(31 * intensity) << 11)) :
@@ -457,7 +456,6 @@ void DisplayUi::drawShutterOverlay(const rvf::UiViewModel& view) {
 void DisplayUi::showBoot(const char* message) {
     rvf::UiViewModel view;
     view.scene = rvf::UiScene::Boot;
-    view.orientation = rvf::UiOrientation::Portrait;
     view.nowMs = millis();
     view.sceneProgress = 0.5f;
     view.connectionStatus = message;
@@ -468,7 +466,6 @@ void DisplayUi::showBoot(const char* message) {
 void DisplayUi::showStatus(const char*, const char*, const char*, const char*) {
     rvf::UiViewModel view;
     view.scene = rvf::UiScene::Pairing;
-    view.orientation = rvf::UiOrientation::Portrait;
     view.nowMs = millis();
     view.sceneProgress = 0.25f;
     _sceneDrawn = false;
@@ -482,7 +479,6 @@ void DisplayUi::showStatus(const String& line1, const String& line2, const Strin
 void DisplayUi::showError(const char* message, const char* detail) {
     rvf::UiViewModel view;
     view.scene = rvf::UiScene::Error;
-    view.orientation = rvf::UiOrientation::Portrait;
     view.nowMs = millis();
     view.errorTitle = message;
     view.errorDetail = detail;
@@ -495,13 +491,12 @@ void DisplayUi::showError(const String& message, const String& detail) {
 }
 
 void DisplayUi::showPasskeyEntry(const uint8_t digits[6], uint8_t activeIndex) {
-    if (!setOrientation(rvf::UiOrientation::Portrait) || !_canvasReady) return;
+    if (!setOrientation(rvf::UiOrientation::Landscape) || !_canvasReady) return;
     clear(rvf::UiTheme::kBlack);
 
-    drawCenteredText("PAIRING PASSKEY", 26, rvf::UiTheme::kGreen);
-    drawCenteredText("Match camera code", 44, rvf::UiTheme::kGray);
+    drawCenteredText("PAIRING PASSKEY", 17, rvf::UiTheme::kGreen);
+    drawCenteredText("Match camera code", 34, rvf::UiTheme::kGray);
 
-    // Keep all six cells inside the StickS3's 135-pixel portrait width.
     const int16_t cellW = 16;
     const int16_t cellH = 30;
     const int16_t gap = 3;

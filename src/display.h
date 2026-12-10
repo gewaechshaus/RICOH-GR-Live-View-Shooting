@@ -56,7 +56,7 @@ private:
     int16_t _width = 0;
     int16_t _height = 0;
     M5Canvas _canvas;
-    rvf::UiOrientation _orientation = rvf::UiOrientation::Portrait;
+    rvf::UiOrientation _orientation = rvf::UiOrientation::Landscape;
     rvf::UiScene _lastScene = rvf::UiScene::Boot;
     rvf::BacklightAnimator _backlight;
     uint32_t _lastRenderAtMs = 0;

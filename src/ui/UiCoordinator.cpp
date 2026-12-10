@@ -66,7 +66,7 @@ bool UiCoordinator::isConnectionState(AppState state) {
 }
 
 UiScene UiCoordinator::selectScene(const UiSnapshot& snapshot,
-                                   UiOrientation orientation,
+                                   bool previewEnabled,
                                    bool resetVisualActive) {
     if (snapshot.appState == AppState::Error) return UiScene::Error;
     if (snapshot.resettingPairing || resetVisualActive) return UiScene::ResetPairing;
@@ -84,21 +84,13 @@ UiScene UiCoordinator::selectScene(const UiSnapshot& snapshot,
     }
     if (snapshot.previewRunning || snapshot.appState == AppState::LiveViewRunning ||
         snapshot.appState == AppState::PreviewRunning || snapshot.appState == AppState::Shooting) {
-        return orientation == UiOrientation::Landscape ? UiScene::LivePreview : UiScene::RemoteReady;
+        return previewEnabled ? UiScene::LivePreview : UiScene::RemoteReady;
     }
     if (snapshot.bleConnected || snapshot.shutterReady || snapshot.appState == AppState::BleReady ||
         snapshot.appState == AppState::PreviewStopped) {
         return UiScene::RemoteReady;
     }
     return UiScene::Disconnected;
-}
-
-UiOrientation UiCoordinator::resolvePreviewOrientation(UiOrientation sensedOrientation,
-                                                       bool liveViewLocked,
-                                                       LiveViewMode liveViewMode) {
-    if (liveViewMode == LiveViewMode::Off) return UiOrientation::Portrait;
-    if (liveViewMode == LiveViewMode::On || liveViewLocked) return UiOrientation::Landscape;
-    return sensedOrientation;
 }
 
 float UiCoordinator::connectionPhaseFloor(AppState state) {
@@ -118,12 +110,6 @@ float UiCoordinator::connectionPhaseFloor(AppState state) {
     }
 }
 
-UiOrientation UiCoordinator::desiredOrientation(UiScene scene, UiOrientation sensed) {
-    if (scene == UiScene::LivePreview) return UiOrientation::Landscape;
-    if (scene == UiScene::ResetPairing) return sensed;
-    return UiOrientation::Portrait;
-}
-
 void UiCoordinator::requestSound(UiSound sound) {
     if (_pendingSound == UiSound::None) _pendingSound = sound;
 }
@@ -140,7 +126,7 @@ void UiCoordinator::notifyShutterStarted(uint32_t) {
 
 void UiCoordinator::notifyShutterResult(bool success, uint32_t nowMs) {
     _shutterPreparing = false;
-    const uint32_t duration = _view.orientation == UiOrientation::Landscape
+    const uint32_t duration = _view.scene == UiScene::LivePreview
                                   ? UiTheme::kLandscapeShutterCurtainMs
                                   : UiTheme::kPortraitShutterFlashMs;
     _shutterOverlay.start(nowMs, duration);
@@ -159,7 +145,7 @@ void UiCoordinator::notifyManualWake(uint32_t nowMs) {
 
 void UiCoordinator::update(const UiSnapshot& snapshot,
                            const ButtonEvents& input,
-                           UiOrientation sensedOrientation,
+                           bool previewEnabled,
                            uint32_t nowMs) {
     if (snapshot.appState != _lastAppState) {
         _lastAppState = snapshot.appState;
@@ -195,14 +181,13 @@ void UiCoordinator::update(const UiSnapshot& snapshot,
     _wakePulse.update(nowMs);
 
     const bool resetVisualActive = input.resetHoldActive || _resetSplit.active;
-    const UiScene scene = selectScene(snapshot, sensedOrientation, resetVisualActive);
+    const UiScene scene = selectScene(snapshot, previewEnabled, resetVisualActive);
     if (scene != _lastScene) {
         _lastScene = scene;
         _sceneChangedAtMs = nowMs;
     }
 
     _view.scene = scene;
-    _view.orientation = desiredOrientation(scene, sensedOrientation);
     _view.nowMs = nowMs;
     _view.resetProgress = input.resetHoldActive ? input.resetHoldProgress : 0.0f;
     _view.resetSplitActive = _resetSplit.active;
