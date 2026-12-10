@@ -6,9 +6,22 @@
 
 #include <esp_heap_caps.h>
 
+#include "ui/StatusIcons.h"
 #include "ui/UiTheme.h"
 
 namespace {
+namespace status_icons = rvf::status_icons;
+
+const uint8_t* connectionBitmap(rvf::ConnectionIcon icon) {
+    switch (icon) {
+        case rvf::ConnectionIcon::Search: return status_icons::kSearch;
+        case rvf::ConnectionIcon::Bluetooth: return status_icons::kBluetooth;
+        case rvf::ConnectionIcon::Camera: return status_icons::kCamera;
+        case rvf::ConnectionIcon::Wifi: return status_icons::kWifi;
+        case rvf::ConnectionIcon::Monitor: return status_icons::kMonitor;
+    }
+    return status_icons::kSearch;
+}
 
 const char* safeText(const char* value, const char* fallback = "") {
     return value != nullptr && value[0] != '\0' ? value : fallback;
@@ -242,8 +255,9 @@ void DisplayUi::renderLiveFrameOverlay(const rvf::UiViewModel& view) {
 }
 
 void DisplayUi::drawBoot(const rvf::UiViewModel& view) {
-    const int16_t radius = static_cast<int16_t>(4 + 2 * view.sceneProgress);
-    _canvas.fillCircle(_width / 2, _height / 2, radius, rvf::UiTheme::kWhite);
+    const int16_t centerY = _height / 2;
+    drawStatusIcon(status_icons::kCamera, centerY, gray565(0.65f + 0.35f * view.sceneProgress));
+    drawCenteredText(safeText(view.connectionStatus, "Starting..."), centerY + 36, rvf::UiTheme::kWhite);
 }
 
 void DisplayUi::drawPairingGuide(const rvf::UiViewModel& view) {
@@ -299,58 +313,30 @@ void DisplayUi::drawWifiProvisioning(const rvf::UiViewModel& view) {
 }
 
 void DisplayUi::drawConnecting(const rvf::UiViewModel& view) {
-    const float progress = rvf::uiSmoothStep(view.sceneProgress);
-    const int16_t centerX = _width / 2;
     const int16_t centerY = _height / 2;
-    const int16_t leftStart = _width * 24 / 100;
-    const int16_t rightStart = _width - leftStart;
-    const int16_t leftX = static_cast<int16_t>(leftStart + (centerX - leftStart) * progress);
-    const int16_t rightX = static_cast<int16_t>(rightStart + (centerX - rightStart) * progress);
-    const int16_t dotRadius = rvf::UiTheme::kConnectDotDiameter / 2;
-    if (!view.bleConnected) {
-        _canvas.fillCircle(leftX, centerY, dotRadius, rvf::UiTheme::kGreen);
-        _canvas.fillCircle(rightX, centerY, dotRadius, rvf::UiTheme::kGreen);
-    } else {
-        const float merge = (progress - 0.94f) / 0.06f;
-        const int16_t mergedRadius = static_cast<int16_t>(dotRadius +
-            (rvf::UiTheme::kConnectMergedDiameter / 2 - dotRadius) * rvf::uiClamp01(merge));
-        _canvas.fillCircle(centerX, centerY, mergedRadius, rvf::UiTheme::kGreen);
-    }
+    const uint16_t green = static_cast<uint16_t>(42.0f + 21.0f * view.sceneProgress) << 5;
+    drawStatusIcon(connectionBitmap(view.connectionIcon), centerY, green);
+    drawCenteredText(safeText(view.connectionStatus, "Connecting..."), centerY + 36, rvf::UiTheme::kWhite);
 }
 
 void DisplayUi::drawRemote(const rvf::UiViewModel& view) {
-    const int16_t centerX = _width / 2;
     const int16_t centerY = _height / 2;
-    const float scale = 1.0f - (1.0f - rvf::UiTheme::kRemoteFocusScalePct / 100.0f) *
-                                     view.focusProgress;
-    const int16_t radius = static_cast<int16_t>(rvf::UiTheme::kRemoteApertureDiameter * scale / 2.0f);
-    const uint16_t ringColor = view.focusProgress > 0.0f ? rvf::UiTheme::kGreen : rvf::UiTheme::kWhite;
-    if (view.focusActive && view.focusProgress <= 0.0f) {
-        _canvas.drawCircle(centerX, centerY, radius + 3, rvf::UiTheme::kDarkGray);
+    const uint16_t tint = view.focusActive ? rvf::UiTheme::kGreen : rvf::UiTheme::kWhite;
+    drawStatusIcon(status_icons::kCamera, centerY, tint);
+    drawCenteredText("Remote shutter", centerY - 54, rvf::UiTheme::kWhite);
+    drawCenteredText("A: Photo", centerY + 40, rvf::UiTheme::kWhite);
+    drawCenteredText("B: Live view on", centerY + 56, rvf::UiTheme::kWhite);
+    if (view.wifiReadyForResume) {
+        drawCenteredText("Wi-Fi ready", centerY + 75, rvf::UiTheme::kGreen);
     }
-    _canvas.drawCircle(centerX, centerY, radius, ringColor);
-    _canvas.drawCircle(centerX, centerY, radius - 1, ringColor);
-    _canvas.fillCircle(centerX,
-                       centerY,
-                       rvf::UiTheme::kRemoteCoreDiameter / 2,
-                       rvf::UiTheme::kWhite);
     drawBatteryIndicator(view);
 }
 
 void DisplayUi::drawReset(const rvf::UiViewModel& view) {
-    const int16_t centerX = _width / 2;
     const int16_t centerY = _height / 2;
-    if (view.resetSplitActive) {
-        const float progress = rvf::uiEaseOut(view.resetSplitProgress);
-        const int16_t offset = static_cast<int16_t>(rvf::UiTheme::kResetSplitDistance * progress);
-        _canvas.fillCircle(centerX - offset, centerY, 10, rvf::UiTheme::kRed);
-        _canvas.fillCircle(centerX + offset, centerY, 10, rvf::UiTheme::kRed);
-    } else {
-        _canvas.fillCircle(centerX,
-                           centerY,
-                           rvf::UiTheme::kResetCircleDiameter / 2,
-                           rvf::UiTheme::kGreen);
-    }
+    const uint16_t tint = view.resetSplitActive ? rvf::UiTheme::kRed : rvf::UiTheme::kGreen;
+    drawStatusIcon(status_icons::kReset, centerY, tint);
+    drawCenteredText("Reset pairing", centerY + 36, rvf::UiTheme::kWhite);
 
     const int16_t barWidth = _width * rvf::UiTheme::kResetProgressWidthPct / 100;
     const int16_t barX = (_width - barWidth) / 2;
@@ -366,22 +352,22 @@ void DisplayUi::drawReset(const rvf::UiViewModel& view) {
 }
 
 void DisplayUi::drawSleep(const rvf::UiViewModel& view) {
-    const int16_t drift = static_cast<int16_t>(12.0f * view.sleepProgress);
-    _canvas.setTextSize(2);
-    _canvas.setTextColor(rvf::UiTheme::kSleepGray, rvf::UiTheme::kBlack);
-    _canvas.setCursor(_width / 2 - 12, _height / 2 - 12 + drift);
-    _canvas.print("Z");
-    _canvas.setTextSize(1);
-    _canvas.setCursor(_width / 2 + 5, _height / 2 + drift);
-    _canvas.print("z");
+    const int16_t centerY = _height / 2;
+    const int16_t drift = static_cast<int16_t>(10.0f * view.sleepProgress);
+    drawStatusIcon(status_icons::kMoon, centerY - drift, rvf::UiTheme::kSleepGray);
+    drawCenteredText("Camera not ready", centerY + 42, rvf::UiTheme::kWhite);
+    drawCenteredText("A: Reconnect", centerY + 59, rvf::UiTheme::kGray);
 }
 
 void DisplayUi::drawDisconnected(const rvf::UiViewModel& view) {
-    const int16_t centerX = _width / 2;
     const int16_t centerY = _height / 2;
-    const int16_t offset = static_cast<int16_t>(rvf::UiTheme::kResetSplitDistance * view.sceneProgress);
-    _canvas.fillCircle(centerX - offset, centerY, 8, rvf::UiTheme::kGray);
-    _canvas.fillCircle(centerX + offset, centerY, 8, rvf::UiTheme::kGray);
+    drawStatusIcon(status_icons::kDisconnected, centerY, gray565(0.55f + 0.35f * view.sceneProgress));
+    drawCenteredText("Disconnected", centerY + 36, rvf::UiTheme::kWhite);
+}
+
+void DisplayUi::drawStatusIcon(const uint8_t* bitmap, int16_t centerY, uint16_t color) {
+    constexpr int16_t size = status_icons::kSize;
+    _canvas.drawXBitmap((_width - size) / 2, centerY - size / 2, bitmap, size, size, color);
 }
 
 void DisplayUi::drawCenteredText(const char* text, int16_t y, uint16_t color) {
@@ -396,7 +382,7 @@ void DisplayUi::drawCenteredText(const char* text, int16_t y, uint16_t color) {
 }
 
 void DisplayUi::drawError(const rvf::UiViewModel& view) {
-    _canvas.fillCircle(_width / 2, _height / 2 - 24, 8, rvf::UiTheme::kRed);
+    drawStatusIcon(status_icons::kWarning, _height / 2 - 34, rvf::UiTheme::kRed);
     drawCenteredText(safeText(view.errorTitle, "Camera unavailable"), _height / 2, rvf::UiTheme::kWhite);
     drawCenteredText(safeText(view.errorDetail, "Press A to retry"), _height / 2 + 14, rvf::UiTheme::kGray);
 }
@@ -443,12 +429,13 @@ void DisplayUi::drawShutterOverlay(const rvf::UiViewModel& view) {
     _canvas.fillRect(_width - thickness, 0, thickness, _height, color);
 }
 
-void DisplayUi::showBoot(const char*) {
+void DisplayUi::showBoot(const char* message) {
     rvf::UiViewModel view;
     view.scene = rvf::UiScene::Boot;
     view.orientation = rvf::UiOrientation::Portrait;
     view.nowMs = millis();
     view.sceneProgress = 0.5f;
+    view.connectionStatus = message;
     _sceneDrawn = false;
     render(view);
 }

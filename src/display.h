@@ -46,6 +46,7 @@ private:
     void drawError(const rvf::UiViewModel& view);
     void drawBatteryIndicator(const rvf::UiViewModel& view);
     void drawShutterOverlay(const rvf::UiViewModel& view);
+    void drawStatusIcon(const uint8_t* bitmap, int16_t centerY, uint16_t color);
     void drawCenteredText(const char* text, int16_t y, uint16_t color);
     uint32_t renderIntervalMs(rvf::UiScene scene) const;
     void updateBacklight(const rvf::UiViewModel& view);

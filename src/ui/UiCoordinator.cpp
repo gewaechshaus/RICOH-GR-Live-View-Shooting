@@ -5,6 +5,31 @@
 #include "UiTheme.h"
 
 namespace rvf {
+namespace {
+
+struct ConnectionPresentation {
+    ConnectionIcon icon;
+    const char* text;
+};
+
+ConnectionPresentation connectionPresentation(AppState state) {
+    switch (state) {
+        case AppState::BleScan:
+        case AppState::ScanningCamera: return {ConnectionIcon::Search, "Finding camera"};
+        case AppState::ConnectingBle: return {ConnectionIcon::Bluetooth, "Connecting Bluetooth"};
+        case AppState::BleReady:
+        case AppState::CheckingCameraPower: return {ConnectionIcon::Camera, "Checking camera"};
+        case AppState::ActivatingWifi: return {ConnectionIcon::Wifi, "Starting camera Wi-Fi"};
+        case AppState::WifiConnecting:
+        case AppState::ConnectingWifi: return {ConnectionIcon::Wifi, "Connecting Wi-Fi"};
+        case AppState::HttpProbe:
+        case AppState::HttpProbing:
+        case AppState::PreviewStarting: return {ConnectionIcon::Monitor, "Starting live view"};
+        default: return {ConnectionIcon::Search, nullptr};
+    }
+}
+
+}  // namespace
 
 void UiCoordinator::begin(uint32_t nowMs) {
     _view = UiViewModel{};
@@ -183,6 +208,8 @@ void UiCoordinator::update(const UiSnapshot& snapshot,
     _view.resetSplitActive = _resetSplit.active;
     _view.resetSplitProgress = _resetSplit.progress(nowMs);
     _view.bleConnected = snapshot.bleConnected;
+    _view.wifiReadyForResume =
+        snapshot.appState == AppState::PreviewStopped && snapshot.wifiConnected;
     _view.pairingGuideGr2Selected = snapshot.pairingGuideGr2Selected;
     _view.pairingGuideGr4Selected = snapshot.pairingGuideGr4Selected;
     _view.wifiProvisioningPreparing = snapshot.wifiProvisioningPreparing;
@@ -194,6 +221,9 @@ void UiCoordinator::update(const UiSnapshot& snapshot,
     _view.hasFrame = snapshot.hasFrame;
     _view.deviceBatteryPercent = snapshot.deviceBatteryPercent;
     _view.deviceCharging = snapshot.deviceCharging;
+    const auto connection = connectionPresentation(snapshot.appState);
+    _view.connectionIcon = connection.icon;
+    _view.connectionStatus = connection.text;
     _view.errorTitle = snapshot.errorTitle;
     _view.errorDetail = snapshot.errorDetail;
     _view.shouldRenderLivePreview = scene == UiScene::LivePreview && snapshot.previewRunning;

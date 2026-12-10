@@ -838,6 +838,30 @@ void testUiPropagatesDeviceChargingIndicator() {
   TEST_ASSERT_FALSE(coordinator.viewModel().deviceCharging);
 }
 
+void testConnectingStatusDistinguishesBluetoothWifiAndLiveView() {
+  rvf::UiCoordinator coordinator;
+  rvf::UiSnapshot snapshot;
+  coordinator.begin(0);
+
+  snapshot.appState = rvf::AppState::ConnectingBle;
+  coordinator.update(snapshot, {}, rvf::UiOrientation::Portrait, 100);
+  TEST_ASSERT_EQUAL_STRING("Connecting Bluetooth", coordinator.viewModel().connectionStatus);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::ConnectionIcon::Bluetooth),
+                        static_cast<int>(coordinator.viewModel().connectionIcon));
+
+  snapshot.appState = rvf::AppState::ConnectingWifi;
+  coordinator.update(snapshot, {}, rvf::UiOrientation::Portrait, 200);
+  TEST_ASSERT_EQUAL_STRING("Connecting Wi-Fi", coordinator.viewModel().connectionStatus);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::ConnectionIcon::Wifi),
+                        static_cast<int>(coordinator.viewModel().connectionIcon));
+
+  snapshot.appState = rvf::AppState::PreviewStarting;
+  coordinator.update(snapshot, {}, rvf::UiOrientation::Portrait, 300);
+  TEST_ASSERT_EQUAL_STRING("Starting live view", coordinator.viewModel().connectionStatus);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::ConnectionIcon::Monitor),
+                        static_cast<int>(coordinator.viewModel().connectionIcon));
+}
+
 void testConnectingDotsOnlyMergeAfterBleConnects() {
   rvf::UiCoordinator coordinator;
   rvf::UiSnapshot snapshot;
@@ -1801,6 +1825,7 @@ int main() {
   RUN_TEST(testSupervisorReportsFrameStallDespiteIncomingBytes);
   RUN_TEST(testUiMapsAppStatesToScenes);
   RUN_TEST(testUiPropagatesDeviceChargingIndicator);
+  RUN_TEST(testConnectingStatusDistinguishesBluetoothWifiAndLiveView);
   RUN_TEST(testConnectingDotsOnlyMergeAfterBleConnects);
   RUN_TEST(testUiScenePriority);
   RUN_TEST(testPairingGuideOverridesConnectionScene);

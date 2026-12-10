@@ -15,6 +15,14 @@ enum class LiveViewMode : uint8_t {
     On,
 };
 
+enum class ConnectionIcon : uint8_t {
+    Search,
+    Bluetooth,
+    Camera,
+    Wifi,
+    Monitor,
+};
+
 enum class UiScene : uint8_t {
     Boot,
     PairingGuide,
