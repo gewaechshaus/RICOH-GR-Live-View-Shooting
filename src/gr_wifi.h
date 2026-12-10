@@ -16,6 +16,9 @@ public:
   bool connect(const char* ssid, const char* password, const char* bssid, uint8_t channel, uint32_t timeoutMs, ConnectGuard guard);
   bool isConnected() const;
   void disconnect();
+  bool startBeaconWatch(const char* bssid, uint8_t channel);
+  uint32_t firstBeaconAt() const;
+  void stopBeaconWatch();
 
   String ssid() const;
   String bssidString() const;

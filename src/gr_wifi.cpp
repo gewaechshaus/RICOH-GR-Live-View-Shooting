@@ -1,8 +1,41 @@
 #include "gr_wifi.h"
 
+#include <atomic>
 #include <cstring>
 
+#include <esp_wifi.h>
+
 namespace {
+std::atomic<uint32_t> beaconObservedAt{0};
+std::atomic<uint32_t> watchedBssidPrefix{0};
+std::atomic<uint32_t> watchedBssidSuffix{0};
+
+uint32_t bssidPrefix(const uint8_t* address) {
+  return (uint32_t(address[0]) << 24) | (uint32_t(address[1]) << 16) |
+         (uint32_t(address[2]) << 8) | uint32_t(address[3]);
+}
+
+uint32_t bssidSuffix(const uint8_t* address) {
+  return (uint32_t(address[4]) << 8) | uint32_t(address[5]);
+}
+
+void recordCameraBeacon(void* buffer, wifi_promiscuous_pkt_type_t type) {
+  if (type != WIFI_PKT_MGMT) return;
+  const auto* packet = static_cast<const wifi_promiscuous_pkt_t*>(buffer);
+  constexpr uint8_t kBeaconFrame = 0x80;
+  constexpr size_t kBeaconHeaderBytes = 36;
+  constexpr size_t kBssidOffset = 16;
+  if (packet->rx_ctrl.sig_len < kBeaconHeaderBytes || packet->payload[0] != kBeaconFrame) {
+    return;
+  }
+
+  const uint8_t* bssid = packet->payload + kBssidOffset;
+  if (bssidPrefix(bssid) == watchedBssidPrefix.load() &&
+      bssidSuffix(bssid) == watchedBssidSuffix.load()) {
+    uint32_t unset = 0;
+    beaconObservedAt.compare_exchange_strong(unset, millis());
+  }
+}
 String wifiStatusToString(wl_status_t status) {
   switch (status) {
     case WL_IDLE_STATUS:
@@ -82,6 +115,38 @@ void GrWifi::begin() {
   WiFi.setSleep(true);
   WiFi.setAutoReconnect(true);
   _lastStatus = WiFi.status();
+}
+
+bool GrWifi::startBeaconWatch(const char* bssid, uint8_t channel) {
+  uint8_t address[6];
+  if (isConnected() || channel == 0 || !parseBssid(bssid, address)) {
+    return false;
+  }
+
+  watchedBssidPrefix.store(bssidPrefix(address));
+  watchedBssidSuffix.store(bssidSuffix(address));
+  beaconObservedAt.store(0);
+  wifi_promiscuous_filter_t filter{};
+  filter.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT;
+  if (esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) != ESP_OK ||
+      esp_wifi_set_promiscuous_filter(&filter) != ESP_OK ||
+      esp_wifi_set_promiscuous_rx_cb(recordCameraBeacon) != ESP_OK) {
+    return false;
+  }
+  if (esp_wifi_set_promiscuous(true) != ESP_OK) {
+    stopBeaconWatch();
+    return false;
+  }
+  return true;
+}
+
+uint32_t GrWifi::firstBeaconAt() const {
+  return beaconObservedAt.load();
+}
+
+void GrWifi::stopBeaconWatch() {
+  esp_wifi_set_promiscuous(false);
+  esp_wifi_set_promiscuous_rx_cb(nullptr);
 }
 
 bool GrWifi::connect(const char* ssid, const char* password, uint32_t timeoutMs) {

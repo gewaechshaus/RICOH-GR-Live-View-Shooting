@@ -113,6 +113,7 @@ bool devicePowerSampleFrameBoundary = false;
 bool devicePowerSampleChargingNext = true;
 bool devicePowerSamplePending = true;
 uint32_t lastDevicePowerSampleAt = 0;
+bool firstLiveViewFramePending = false;
 
 constexpr uint32_t STATUS_MIN_REDRAW_MS = 1500;
 constexpr uint32_t DEVICE_POWER_NORMAL_SAMPLE_MS = 2000;
@@ -124,6 +125,7 @@ void shutdownStickS3();
 void updateUi();
 void updateUi(const ButtonEvents& input);
 rvf::AppFlowActions makeAppFlowActions();
+bool cameraWifiConnectGuard();
 int32_t pollPasskeyButtonEntry(RicohPasskeyPollAction action);
 void toggleDisplayMirror();
 void toggleLiveViewLock();
@@ -873,7 +875,33 @@ bool activateCameraWifiOverBle() {
 
   showStatusIfChanged("BLE_READY", "Opening WiFi", cameraProfile.cameraName, "", true);
   setCameraFlowState(CameraFlowState::ActivatingWifi, "BLE WiFi ON");
+  const RicohProtocolGeneration protocolGeneration = bleCamera.protocolProfile().generation;
+  const bool watchBeacon =
+      protocolGeneration == RicohProtocolGeneration::Gr4Family &&
+      appController.previewRequested() && hasUsableCachedWifiCredentials() &&
+      grWifi.startBeaconWatch(cameraProfile.wifi.bssid.c_str(), cameraProfile.wifi.channel);
+  const uint32_t wlanOnAt = millis();
   const rvf::Result openWifiResult = bleCamera.openWifi();
+  if (watchBeacon) {
+    uint32_t observedAt = grWifi.firstBeaconAt();
+    while (openWifiResult.ok() && observedAt == 0 &&
+           millis() - wlanOnAt < WIFI_GR4_BEACON_TIMEOUT_MS && cameraWifiConnectGuard()) {
+      delay(10);
+      observedAt = grWifi.firstBeaconAt();
+    }
+    grWifi.stopBeaconWatch();
+    if (observedAt != 0) {
+      // The AP may still be advertising if it was already on before the command.
+      const uint32_t elapsed = static_cast<int32_t>(observedAt - wlanOnAt) < 0
+                                   ? 0
+                                   : observedAt - wlanOnAt;
+      Serial.printf("WiFi: beacon ready in %lums channel=%u\n",
+                    static_cast<unsigned long>(elapsed),
+                    static_cast<unsigned>(cameraProfile.wifi.channel));
+    } else {
+      Serial.println("WiFi: beacon not detected before join");
+    }
+  }
   if (openWifiResult.failed()) {
     Serial.printf("BLE: Wi-Fi open failed: %s\n", bleCamera.lastError().c_str());
     showStatusIfChanged("BLE WiFi failed", bleCamera.lastError(), "", "", true);
@@ -1608,6 +1636,7 @@ void onLiveViewOpenedForController() {
   lastFrameAt = millis();
   lastLiveViewActivityAt = lastFrameAt;
   deferredPropsRefreshAfter = lastFrameAt + INITIAL_PROPS_REFRESH_DELAY_MS;
+  firstLiveViewFramePending = true;
   previewFrameBuffer.resetRuntimeStats();
   Serial.printf("LiveView: connected; props deferred until first frame + %lums\n",
                 static_cast<unsigned long>(INITIAL_PROPS_REFRESH_DELAY_MS));
@@ -2158,6 +2187,11 @@ void onJpegFrame(const uint8_t* data, size_t len, void*) {
   } else {
     ui.renderLiveFrameOverlay(uiCoordinator.viewModel());
     ui.finishLiveFrame(true);
+    if (firstLiveViewFramePending) {
+      firstLiveViewFramePending = false;
+      Serial.printf("LiveView: first frame rendered uptime=%lums\n",
+                    static_cast<unsigned long>(millis()));
+    }
     wifiPreview.recordRenderedFrame(decoder.lastDecodeMs(),
                                     millis() - renderStartMs,
                                     decoder.lastWidth(),
