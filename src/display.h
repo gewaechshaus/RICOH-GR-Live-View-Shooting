@@ -5,6 +5,7 @@
 
 #include "ui/UiAnimator.h"
 #include "ui/UiCoordinator.h"
+#include "ui/UiTheme.h"
 #include "ui/UiTypes.h"
 
 class DisplayUi {
@@ -30,6 +31,8 @@ public:
     void setMirrored(bool mirrored);
     bool toggleMirror();
     bool mirrored() const { return _mirrored; }
+    void setBrightnessLevel(uint8_t level);
+    uint8_t cycleBrightnessLevel();
     LovyanGFX* getCanvas() { return _canvasReady ? &_canvas : nullptr; }
     void pushCanvas();
 
@@ -59,6 +62,7 @@ private:
     rvf::UiOrientation _orientation = rvf::UiOrientation::Landscape;
     rvf::UiScene _lastScene = rvf::UiScene::Boot;
     rvf::BacklightAnimator _backlight;
+    uint8_t _brightnessLevel = rvf::UiTheme::kDefaultBrightnessLevel;
     uint32_t _lastRenderAtMs = 0;
     uint32_t _orientationRetryAfterMs = 0;
     rvf::UiOrientation _failedOrientation = rvf::UiOrientation::Portrait;

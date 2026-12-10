@@ -52,6 +52,8 @@ public:
   bool saveBleIdentity(const String& cameraName, const String& bleAddress, uint8_t bleAddressType, bool bleBonded);
   bool loadDisplayMirror(bool& mirrored);
   bool saveDisplayMirror(bool mirrored);
+  uint8_t loadDisplayBrightnessLevel(uint8_t fallback);
+  bool saveDisplayBrightnessLevel(uint8_t level);
   bool loadLevelGuideEnabled();
   bool saveLevelGuideEnabled(bool enabled);
   bool clear();

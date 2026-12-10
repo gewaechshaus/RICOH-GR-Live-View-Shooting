@@ -6,6 +6,7 @@ namespace {
 constexpr const char* kNamespace = "ricoh2";
 constexpr const char* kAtomicProfileKey = "profile_v4";
 constexpr const char* kDisplayMirrorKey = "disp_mirror";
+constexpr const char* kDisplayBrightnessKey = "disp_brightness";
 constexpr const char* kLevelGuideKey = "level_guide";
 
 String getStringIfPresent(Preferences& prefs, const char* key) {
@@ -398,6 +399,14 @@ bool CameraProfileStore::saveDisplayMirror(bool mirrored) {
     return false;
   }
   return _prefs.putBool(kDisplayMirrorKey, mirrored) == sizeof(mirrored);
+}
+
+uint8_t CameraProfileStore::loadDisplayBrightnessLevel(uint8_t fallback) {
+  return begin() ? _prefs.getUChar(kDisplayBrightnessKey, fallback) : fallback;
+}
+
+bool CameraProfileStore::saveDisplayBrightnessLevel(uint8_t level) {
+  return begin() && _prefs.putUChar(kDisplayBrightnessKey, level) == sizeof(level);
 }
 
 bool CameraProfileStore::loadLevelGuideEnabled() {

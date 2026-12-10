@@ -54,8 +54,9 @@ bool DisplayUi::begin() {
                   static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
                   static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
                   static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)));
-    _backlight.begin(rvf::UiTheme::kActiveBrightness);
-    M5.Display.setBrightness(rvf::UiTheme::kActiveBrightness);
+    const uint8_t brightness = rvf::UiTheme::kBrightnessLevels[_brightnessLevel];
+    _backlight.begin(brightness);
+    M5.Display.setBrightness(brightness);
     if (!createCanvasFor(rvf::UiOrientation::Landscape)) return false;
     clear(rvf::UiTheme::kBlack);
     pushCanvas();
@@ -162,6 +163,17 @@ bool DisplayUi::toggleMirror() {
     return _mirrored;
 }
 
+void DisplayUi::setBrightnessLevel(uint8_t level) {
+    _brightnessLevel = level < rvf::UiTheme::kBrightnessLevels.size()
+                           ? level
+                           : rvf::UiTheme::kDefaultBrightnessLevel;
+}
+
+uint8_t DisplayUi::cycleBrightnessLevel() {
+    _brightnessLevel = (_brightnessLevel + 1) % rvf::UiTheme::kBrightnessLevels.size();
+    return _brightnessLevel;
+}
+
 void DisplayUi::clear(uint16_t color) {
     if (_canvasReady) _canvas.fillScreen(color);
 }
@@ -175,7 +187,10 @@ uint32_t DisplayUi::renderIntervalMs(rvf::UiScene scene) const {
 
 void DisplayUi::updateBacklight(const rvf::UiViewModel& view) {
     const bool sleeping = view.scene == rvf::UiScene::CameraSleep;
-    _backlight.setTarget(sleeping ? rvf::UiTheme::kSleepBrightness : rvf::UiTheme::kActiveBrightness,
+    const uint8_t brightness = rvf::UiTheme::kBrightnessLevels[_brightnessLevel];
+    const uint8_t sleepBrightness = brightness * rvf::UiTheme::kSleepBrightness /
+        rvf::UiTheme::kBrightnessLevels[rvf::UiTheme::kDefaultBrightnessLevel];
+    _backlight.setTarget(sleeping ? sleepBrightness : brightness,
                          sleeping ? rvf::UiTheme::kSleepDimDurationMs
                                   : rvf::UiTheme::kWakeBrightenDurationMs,
                          view.nowMs);

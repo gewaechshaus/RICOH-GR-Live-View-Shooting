@@ -1150,7 +1150,7 @@ void testButtonBDoubleClickTogglesMirrorAfterClickWindow() {
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
 }
 
-void testButtonBTripleClickSelectsRemoteShutterOnly() {
+void testButtonBTripleClickCyclesDisplayBrightness() {
   rvf::ButtonInput input(3000, 350);
   input.update(false, true, false, 100);
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 160).buttonBClicks);
@@ -1160,7 +1160,7 @@ void testButtonBTripleClickSelectsRemoteShutterOnly() {
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 480).buttonBClicks);
   const auto confirmed = input.update(false, false, false, 830);
   TEST_ASSERT_EQUAL_UINT8(3, confirmed.buttonBClicks);
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::RemoteShutterOnly),
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::CycleDisplayBrightness),
                         static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
 }
@@ -1881,7 +1881,7 @@ int main() {
   RUN_TEST(testButtonBReportsContinuousProgress);
   RUN_TEST(testButtonBSingleClickTogglesLiveViewAfterClickWindow);
   RUN_TEST(testButtonBDoubleClickTogglesMirrorAfterClickWindow);
-  RUN_TEST(testButtonBTripleClickSelectsRemoteShutterOnly);
+  RUN_TEST(testButtonBTripleClickCyclesDisplayBrightness);
   RUN_TEST(testButtonBFourClicksToggleOnlyTheLevelGuide);
   RUN_TEST(testPairingGuideButtonBAdvancesOnReleaseWithoutPendingCommand);
   RUN_TEST(testButtonBThresholdTriggersOnlyOnce);

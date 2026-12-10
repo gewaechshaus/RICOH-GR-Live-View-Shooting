@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 #ifndef UI_ANIMATION_ENABLED
@@ -70,7 +71,8 @@ constexpr float kOrientationLowPassAlpha = 0.20f;
 constexpr float kOrientationHysteresisG = 0.18f;
 constexpr float kOrientationMinAxisG = 0.35f;
 
-constexpr uint8_t kActiveBrightness = 180;
+constexpr std::array<uint8_t, 3> kBrightnessLevels{64, 180, 255};
+constexpr uint8_t kDefaultBrightnessLevel = 1;
 constexpr uint8_t kSleepBrightness = 24;
 constexpr uint32_t kSleepDimDurationMs = 900;
 constexpr uint32_t kWakeBrightenDurationMs = 180;

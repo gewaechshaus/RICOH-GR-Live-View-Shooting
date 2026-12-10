@@ -92,7 +92,7 @@ UserCommand ButtonInput::commandFromEvents(const ButtonEvents& events) {
     if (events.resetPairing) return UserCommand::ResetPairing;
     if (events.buttonBClicks == 1) return UserCommand::ToggleLiveView;
     if (events.buttonBClicks == 2) return UserCommand::ToggleDisplayMirror;
-    if (events.buttonBClicks == 3) return UserCommand::RemoteShutterOnly;
+    if (events.buttonBClicks == 3) return UserCommand::CycleDisplayBrightness;
     if (events.buttonBClicks == 4) return UserCommand::ToggleLevelGuide;
     if (events.buttonADown) return UserCommand::Shoot;
     return UserCommand::None;

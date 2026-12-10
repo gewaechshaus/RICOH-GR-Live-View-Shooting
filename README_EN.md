@@ -39,7 +39,7 @@ See the [project architecture](docs/project_overview.md), [BLE protocol notes](d
 - The display stays in landscape. Button B switches between LiveView and the remote shutter.
 - Both GR III and GR IV keep BLE connected during LiveView for deterministic autofocus and shutter operation.
 - Leaving LiveView first attempts HTTP WLAN Finish, disconnects the StickS3 Wi-Fi STA, then turns the camera AP off over BLE.
-- Button B single-click toggles LiveView, double-click toggles mirroring, triple-click selects the remote shutter, four clicks toggle the level guide, and a three-second hold clears pairing.
+- Button B single-click toggles LiveView, double-click toggles mirroring, triple-click cycles display brightness, four clicks toggle the level guide, and a three-second hold clears pairing.
 - Filtered IMU readings drive the two-axis level guide.
 - 256 KB PSRAM frame buffer, 8192-byte stream buffer, and ESP32-S3-optimized JPEG decoding.
 - Wi-Fi, MJPEG stream, and valid-frame watchdogs with automatic LiveView recovery.
@@ -143,7 +143,7 @@ GR IV Family retains its Legacy security configuration and fixed passkey `123456
 | Button A | Camera sleep guard | Request one safe manual reconnect without taking a picture |
 | Button B single-click | Normal UI | Turn LiveView on or off regardless of orientation |
 | Button B double-click | Normal UI | Toggle and persist LiveView image mirroring |
-| Button B triple-click | Normal UI | Select Remote Shutter Only. Single-click B to resume LiveView. |
+| Button B triple-click | Normal UI | Cycle through Dark, Normal, and Bright. The StickS3 saves the selected level. |
 | Button B four clicks | Normal UI | Toggle and save the level line shown in LiveView |
 | Hold Button B for three seconds | Paired state | Clear camera profile, Wi-Fi cache, and BLE bonds, then return to the pairing guide |
 | Hold the power button for about 1.2 seconds | Any state | Power off the StickS3 |
@@ -168,7 +168,7 @@ Holding Button A for more than 300 ms shows focus animation and sound feedback, 
 - The firmware opens the `/v1/liveview` MJPEG stream and defers `/v1/props` until after the first frame.
 - BLE stays connected on both GR III and GR IV, so Button A continues to use the BLE AF shutter.
 
-LiveView starts enabled on boot. A single B click toggles it. Triple-click B to enter Remote Shutter Only, then single-click B to resume. When paused, GR III and GR IV close the stream and keep the BLE shutter ready. On GR IV, a manual pause keeps Wi-Fi connected for up to 30 seconds so LiveView can restart without enabling or joining Wi-Fi again. After 30 seconds, camera Wi-Fi turns off. GR II hides the preview but keeps Wi-Fi and the stream active for the HTTP shutter.
+LiveView starts enabled on boot. Click B once to switch between LiveView and the remote shutter. When paused, GR III and GR IV close the stream and keep the BLE shutter ready. On GR IV, a manual pause keeps Wi-Fi connected for up to 30 seconds so LiveView can restart without enabling or joining Wi-Fi again. After 30 seconds, camera Wi-Fi turns off. GR II hides the preview but keeps Wi-Fi and the stream active for the HTTP shutter.
 
 ## GR III and GR IV Protocol Differences
 

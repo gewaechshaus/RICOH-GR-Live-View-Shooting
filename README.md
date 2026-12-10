@@ -39,7 +39,7 @@ GR III/IV 使用 BLE 完成机型识别、配对、WLAN 控制与快门，GR II 
 - 屏幕固定横向显示。通过 Button B 在 LiveView 与遥控快门之间切换。
 - GR III 与 GR IV 在 LiveView 期间都保持 BLE，确保对焦快门路径稳定。
 - 退出 LiveView 时先尝试 HTTP WLAN Finish，再断开 StickS3 Wi-Fi，最后通过 BLE 关闭相机 AP。
-- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击进入仅遥控快门模式、四击开关水平仪、长按 3 秒清除配对。
+- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击切换屏幕亮度、四击开关水平仪、长按 3 秒清除配对。
 - 双轴水平仪使用经过滤波的 IMU 数据。
 - 256 KB PSRAM 帧缓冲、8192 字节流缓冲和 ESP32-S3 优化 JPEG 解码。
 - Wi-Fi、MJPEG 数据流和有效帧看门狗，LiveView 异常时自动恢复连接。
@@ -143,7 +143,7 @@ GR IV Family 保留原有 Legacy 安全配置和固定 Passkey `123456`。固件
 | Button A | 相机休眠保护 | 请求一次安全的手动重连，不触发拍摄 |
 | Button B 单击 | 正常界面 | 开关 LiveView，不受姿态限制 |
 | Button B 双击 | 正常界面 | 切换并保存 LiveView 画面镜像 |
-| Button B 三击 | 正常界面 | 进入仅遥控快门模式，单击 B 恢复 LiveView |
+| Button B 三击 | 正常界面 | 循环切换暗、标准、亮，并保存所选亮度 |
 | Button B 四击 | 正常界面 | 开关并保存 LiveView 水平仪 |
 | Button B 长按 3 秒 | 已配对状态 | 清除相机 Profile、Wi-Fi 缓存和 BLE Bonds，然后返回配对引导 |
 | 电源键长按约 1.2 秒 | 任意状态 | 关闭 StickS3 |
@@ -166,7 +166,7 @@ Button A 按住超过 300 ms 会显示对焦动画和声音反馈，但拍摄命
 - 打开 `/v1/liveview` MJPEG 流，并在首帧后延迟读取 `/v1/props`。
 - BLE 在 GR III 和 GR IV 上都保持连接，Button A 继续走 BLE AF 快门。
 
-开机时默认启用 LiveView。单击 B 可开关预览，三击 B 进入仅遥控快门模式，随后单击 B 恢复预览。暂停时，GR III/IV 会关闭预览并保留蓝牙快门。GR IV 手动暂停后会保持 Wi-Fi 连接最多 30 秒，期间可直接恢复预览。30 秒后关闭相机 Wi-Fi。GR II 只隐藏预览，继续保留 Wi-Fi 和 HTTP 快门。
+开机时默认启用 LiveView。单击 B 在 LiveView 与仅遥控快门模式间切换。暂停时，GR III/IV 会关闭预览并保留蓝牙快门。GR IV 手动暂停后会保持 Wi-Fi 连接最多 30 秒，期间可直接恢复预览。30 秒后关闭相机 Wi-Fi。GR II 只隐藏预览，继续保留 Wi-Fi 和 HTTP 快门。
 
 ## GR III 与 GR IV 的协议差异
 

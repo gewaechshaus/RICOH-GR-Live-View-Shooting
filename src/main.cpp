@@ -702,6 +702,7 @@ void applyDefaultProfile() {
 
 void restoreDisplaySettings() {
   levelGuideEnabled = profileStore.loadLevelGuideEnabled();
+  ui.setBrightnessLevel(profileStore.loadDisplayBrightnessLevel(rvf::UiTheme::kDefaultBrightnessLevel));
   bool mirrored = false;
   if (profileStore.loadDisplayMirror(mirrored)) {
     ui.setMirrored(mirrored);
@@ -2536,13 +2537,20 @@ void handleButtons() {
     return;
   }
 
-  if (command == rvf::UserCommand::ToggleLiveView || command == rvf::UserCommand::RemoteShutterOnly) {
-    liveViewRequested = command == rvf::UserCommand::ToggleLiveView && !liveViewRequested;
+  if (command == rvf::UserCommand::ToggleLiveView) {
+    liveViewRequested = !liveViewRequested;
     Serial.printf("LiveView: manual %s\n", liveViewRequested ? "on" : "off");
   }
 
   if (command == rvf::UserCommand::ToggleDisplayMirror) {
     toggleDisplayMirror();
+  }
+
+  if (command == rvf::UserCommand::CycleDisplayBrightness) {
+    const uint8_t level = ui.cycleBrightnessLevel();
+    const bool persisted = profileStore.saveDisplayBrightnessLevel(level);
+    Serial.printf("Display: brightness=%u persisted=%d\n",
+                  static_cast<unsigned>(rvf::UiTheme::kBrightnessLevels[level]), persisted);
   }
 
   if (command == rvf::UserCommand::ToggleLevelGuide) {
