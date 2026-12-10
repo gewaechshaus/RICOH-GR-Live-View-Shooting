@@ -248,10 +248,35 @@ void DisplayUi::finishLiveFrame(bool push) {
     _frameWriteActive = false;
 }
 
-void DisplayUi::renderLiveFrameOverlay(const rvf::UiViewModel& view) {
+void DisplayUi::renderLiveFrameOverlay(const rvf::UiViewModel& view,
+                                      bool showLevelGuide,
+                                      const rvf::LevelAngles& levelAngles) {
     if (!_canvasReady || !_frameWriteActive) return;
+    if (showLevelGuide) drawLevelGuide(levelAngles);
     drawBatteryIndicator(view);
     drawShutterOverlay(view);
+}
+
+void DisplayUi::drawLevelGuide(const rvf::LevelAngles& angles) {
+    constexpr float kMaxDisplayedAngle = 0.44f;
+    constexpr float kLevelTolerance = 0.01745f;
+    constexpr int16_t kHalfLength = 28;
+    constexpr int16_t kMaxPitchOffset = 10;
+    const int16_t centerX = _width / 2;
+    const int16_t referenceY = _height * 4 / 5;
+    const float roll = std::max(-kMaxDisplayedAngle, std::min(kMaxDisplayedAngle, angles.roll));
+    const float pitch = std::max(-kMaxDisplayedAngle, std::min(kMaxDisplayedAngle, angles.pitch));
+    const int16_t centerY = referenceY - std::lround(pitch * kMaxPitchOffset / kMaxDisplayedAngle);
+    const int16_t dx = static_cast<int16_t>(std::lround(kHalfLength * std::cos(roll)));
+    const int16_t dy = static_cast<int16_t>(std::lround(kHalfLength * std::sin(_mirrored ? -roll : roll)));
+    const bool level = std::fabs(angles.roll) <= kLevelTolerance &&
+                       std::fabs(angles.pitch) <= kLevelTolerance;
+    const uint16_t color = level ? 0x7DF0 : 0xC618;
+    _canvas.drawFastHLine(centerX - kHalfLength - 7, referenceY, 3, 0x8410);
+    _canvas.drawFastHLine(centerX + kHalfLength + 5, referenceY, 3, 0x8410);
+    _canvas.drawLine(centerX - dx, centerY - dy + 1, centerX + dx, centerY + dy + 1,
+                     rvf::UiTheme::kBlack);
+    _canvas.drawLine(centerX - dx, centerY - dy, centerX + dx, centerY + dy, color);
 }
 
 void DisplayUi::drawBoot(const rvf::UiViewModel& view) {

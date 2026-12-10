@@ -9,6 +9,11 @@ enum class UiOrientation : uint8_t {
     Landscape,
 };
 
+struct LevelAngles {
+    float roll = 0.0f;
+    float pitch = 0.0f;
+};
+
 enum class LiveViewMode : uint8_t {
     Automatic,
     Off,

@@ -38,8 +38,34 @@ UiOrientation OrientationTracker::classify(float x, float y) const {
     return _orientation;
 }
 
+bool OrientationTracker::levelAngles(uint32_t nowMs,
+                                     const LevelReference& reference,
+                                     LevelAngles& angles) const {
+    constexpr uint32_t kMaxSampleAgeMs = 250;
+    if (!_available || !_initialized || uiElapsedMs(nowMs, _lastSampleAtMs) > kMaxSampleAgeMs) {
+        return false;
+    }
+
+    const auto project = [this](const std::array<float, 3>& axis) {
+        return _filteredX * axis[0] + _filteredY * axis[1] + _filteredZ * axis[2];
+    };
+    const float gravity = std::hypot(_filteredX, std::hypot(_filteredY, _filteredZ));
+    if (!std::isfinite(gravity) || gravity < 0.7f || gravity > 1.3f) return false;
+
+    // Measure roll in the camera's image plane. Near vertical pitch there is
+    // too little gravity in that plane for a stable horizon.
+    const float up = project(reference.up);
+    const float right = project(reference.right);
+    const float imagePlaneGravity = std::hypot(up, right);
+    if (imagePlaneGravity < 0.25f) return false;
+    angles.roll = std::atan2(right, up);
+    angles.pitch = std::atan2(project(reference.lensDown), imagePlaneGravity);
+    return true;
+}
+
 bool OrientationTracker::update(float accelX, float accelY, float accelZ, uint32_t nowMs) {
     if (!_available) return false;
+    _lastSampleAtMs = nowMs;
 
     if (!_initialized) {
         _filteredX = accelX;

@@ -1029,6 +1029,45 @@ void testOrientationHysteresisPreventsBoundaryChatter() {
                         static_cast<int>(tracker.orientation()));
 }
 
+void testLevelUsesTheCalibratedCameraAxesAndRejectsStaleSamples() {
+  rvf::OrientationTracker tracker(rvf::UiOrientation::Landscape);
+  const rvf::LevelReference mount{
+      {0.0f, 0.6f, 0.8f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 0.8f, -0.6f}};
+  rvf::LevelAngles angles;
+  TEST_ASSERT_FALSE(tracker.levelAngles(100, mount, angles));
+  tracker.update(0.0f, 0.6f, 0.8f, 100);
+  TEST_ASSERT_TRUE(tracker.levelAngles(100, mount, angles));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, angles.roll);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, angles.pitch);
+  TEST_ASSERT_FALSE(tracker.levelAngles(351, mount, angles));
+
+  tracker.reset(rvf::UiOrientation::Portrait, 400);
+  tracker.update(-0.5f, 0.6f * 0.8660254f, 0.8f * 0.8660254f, 400);
+  TEST_ASSERT_TRUE(tracker.levelAngles(400, mount, angles));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.523599f, angles.roll);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, angles.pitch);
+
+  tracker.reset(rvf::UiOrientation::Landscape, 500);
+  tracker.update(0.0f, 0.6f * 0.8660254f + 0.8f * 0.5f,
+                 0.8f * 0.8660254f - 0.6f * 0.5f, 500);
+  TEST_ASSERT_TRUE(tracker.levelAngles(500, mount, angles));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, angles.roll);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.523599f, angles.pitch);
+
+  tracker.reset(rvf::UiOrientation::Landscape, 600);
+  tracker.update(0.0f, 0.6f * 0.8660254f - 0.8f * 0.5f,
+                 0.8f * 0.8660254f + 0.6f * 0.5f, 600);
+  TEST_ASSERT_TRUE(tracker.levelAngles(600, mount, angles));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, angles.roll);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -0.523599f, angles.pitch);
+
+  tracker.reset(rvf::UiOrientation::Landscape, 700);
+  tracker.update(0.0f, 0.8f, -0.6f, 700);
+  TEST_ASSERT_FALSE(tracker.levelAngles(700, mount, angles));
+  tracker.setAvailable(false);
+  TEST_ASSERT_FALSE(tracker.levelAngles(700, mount, angles));
+}
+
 void testLiveViewLockForcesLandscapeAndUnlockRestoresPosture() {
   TEST_ASSERT_EQUAL_INT(
       static_cast<int>(rvf::UiOrientation::Landscape),
@@ -1134,9 +1173,24 @@ void testButtonBTripleClickTogglesLockWithoutOtherCommands() {
   input.update(false, true, false, 260);
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 320).buttonBClicks);
   input.update(false, true, false, 420);
-  const auto confirmed = input.update(false, false, false, 480);
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 480).buttonBClicks);
+  const auto confirmed = input.update(false, false, false, 830);
   TEST_ASSERT_EQUAL_UINT8(3, confirmed.buttonBClicks);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleLiveViewLock),
+                        static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
+}
+
+void testButtonBFourClicksToggleOnlyTheLevelGuide() {
+  rvf::ButtonInput input(3000, 350);
+  for (uint32_t time = 100; time <= 420; time += 160) {
+    input.update(false, true, false, time);
+    TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, time + 60).buttonBClicks);
+  }
+  input.update(false, true, false, 580);
+  const auto confirmed = input.update(false, false, false, 640);
+  TEST_ASSERT_EQUAL_UINT8(4, confirmed.buttonBClicks);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleLevelGuide),
                         static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
   TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
 }
@@ -1836,6 +1890,7 @@ int main() {
   RUN_TEST(testOrientationRequiresStableCandidate);
   RUN_TEST(testOrientationMapsStickS3PhysicalAxes);
   RUN_TEST(testOrientationHysteresisPreventsBoundaryChatter);
+  RUN_TEST(testLevelUsesTheCalibratedCameraAxesAndRejectsStaleSamples);
   RUN_TEST(testLiveViewLockForcesLandscapeAndUnlockRestoresPosture);
   RUN_TEST(testManualLiveViewOverridesOrientationAndLock);
   RUN_TEST(testActivePreviewOutlivesPortraitUiForLockHandoff);
@@ -1845,6 +1900,7 @@ int main() {
   RUN_TEST(testButtonBSingleClickTogglesLiveViewAfterClickWindow);
   RUN_TEST(testButtonBDoubleClickTogglesMirrorAfterClickWindow);
   RUN_TEST(testButtonBTripleClickTogglesLockWithoutOtherCommands);
+  RUN_TEST(testButtonBFourClicksToggleOnlyTheLevelGuide);
   RUN_TEST(testPairingGuideButtonBAdvancesOnReleaseWithoutPendingCommand);
   RUN_TEST(testButtonBThresholdTriggersOnlyOnce);
   RUN_TEST(testButtonAOperationTriggersAtMostOneShoot);

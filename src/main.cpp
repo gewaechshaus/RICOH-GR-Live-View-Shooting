@@ -37,6 +37,14 @@
 
 namespace {
 
+// Camera axes in StickS3 IMU coordinates, measured in the hot shoe.
+// The level and lens-down poses define the plane; side tilts fix the sign.
+constexpr rvf::LevelReference kHotShoeLevel{
+    {-0.0299728f, -0.0178311f, 0.9993917f},
+    {-0.0636941f, -0.9977748f, -0.0197125f},
+    {-0.9975193f, 0.0642462f, -0.0287704f},
+};
+
 GrWifi grWifi;
 GrApi grApi;
 Gr2ProvisioningPortal gr2Provisioning;
@@ -107,6 +115,7 @@ int16_t jpegViewportHeight = 0;
 PasskeyButtonEntry passkeyEntry;
 bool passkeyEntryActive = false;
 bool liveViewLocked = false;
+bool levelGuideEnabled = true;
 rvf::LiveViewMode liveViewMode = rvf::LiveViewMode::Automatic;
 int8_t deviceBatteryPercent = -1;
 bool deviceCharging = false;
@@ -694,6 +703,7 @@ void applyDefaultProfile() {
 }
 
 void restoreDisplaySettings() {
+  levelGuideEnabled = profileStore.loadLevelGuideEnabled();
   bool mirrored = false;
   if (profileStore.loadDisplayMirror(mirrored)) {
     ui.setMirrored(mirrored);
@@ -2192,7 +2202,10 @@ void onJpegFrame(const uint8_t* data, size_t len, void*) {
                                     decoder.lastWidth(),
                                     decoder.lastHeight());
   } else {
-    ui.renderLiveFrameOverlay(uiCoordinator.viewModel());
+    rvf::LevelAngles levelAngles;
+    const bool showLevel =
+        levelGuideEnabled && orientationTracker.levelAngles(millis(), kHotShoeLevel, levelAngles);
+    ui.renderLiveFrameOverlay(uiCoordinator.viewModel(), showLevel, levelAngles);
     ui.finishLiveFrame(true);
     if (firstLiveViewFramePending) {
       firstLiveViewFramePending = false;
@@ -2564,6 +2577,12 @@ void handleButtons() {
 
   if (command == rvf::UserCommand::ToggleLiveViewLock) {
     toggleLiveViewLock();
+  }
+
+  if (command == rvf::UserCommand::ToggleLevelGuide) {
+    levelGuideEnabled = !levelGuideEnabled;
+    const bool persisted = profileStore.saveLevelGuideEnabled(levelGuideEnabled);
+    Serial.printf("Display: level guide enabled=%d persisted=%d\n", levelGuideEnabled, persisted);
   }
 
   if (events.buttonADown) {

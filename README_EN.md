@@ -39,7 +39,7 @@ See the [project architecture](docs/project_overview.md), [BLE protocol notes](d
 - Portrait keeps BLE shutter control available and turns the camera AP off; landscape re-enables the AP, joins Wi-Fi, and starts LiveView.
 - Both GR III and GR IV keep BLE connected during LiveView for deterministic autofocus and shutter operation.
 - Leaving LiveView first attempts HTTP WLAN Finish, disconnects the StickS3 Wi-Fi STA, then turns the camera AP off over BLE.
-- Button B single-click turns LiveView on or off regardless of orientation, double-click toggles mirroring, triple-click toggles LiveView Lock, and a three-second hold clears pairing.
+- Button B single-click turns LiveView on or off regardless of orientation, double-click toggles mirroring, triple-click toggles LiveView Lock, four clicks toggle the level guide, and a three-second hold clears pairing.
 - IMU low-pass filtering, hysteresis, and stabilization timing to prevent orientation chatter.
 - 256 KB PSRAM frame buffer, 8192-byte stream buffer, and ESP32-S3-optimized JPEG decoding.
 - Wi-Fi, MJPEG stream, and valid-frame watchdogs with automatic LiveView recovery.
@@ -144,8 +144,11 @@ GR IV Family retains its Legacy security configuration and fixed passkey `123456
 | Button B single-click | Normal UI | Turn LiveView on or off regardless of orientation |
 | Button B double-click | Normal UI | Toggle and persist LiveView image mirroring |
 | Button B triple-click | LiveView | Toggle LiveView Lock; a locked preview stays active in portrait |
+| Button B four clicks | Normal UI | Toggle and save the level line shown in LiveView |
 | Hold Button B for three seconds | Paired state | Clear camera profile, Wi-Fi cache, and BLE bonds, then return to the pairing guide |
 | Hold the power button for about 1.2 seconds | Any state | Power off the StickS3 |
+
+The level guide rotates with camera roll and moves vertically with pitch. It is calibrated for the measured StickS3 hot-shoe mounting.
 
 Holding Button A for more than 300 ms shows focus animation and sound feedback, but the camera command is still sent only once.
 

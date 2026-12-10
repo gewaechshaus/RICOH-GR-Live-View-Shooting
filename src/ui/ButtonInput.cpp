@@ -69,7 +69,7 @@ ButtonEvents ButtonInput::update(bool buttonADown,
         if (!_resetReported && heldMs < _resetHoldThresholdMs) {
             ++_buttonBClicks;
             _buttonBReleasedAtMs = nowMs;
-            if (!groupButtonBClicks || _buttonBClicks == 3) {
+            if (!groupButtonBClicks || _buttonBClicks == 4) {
                 events.buttonBClicks = _buttonBClicks;
                 _buttonBClicks = 0;
             }
@@ -93,6 +93,7 @@ UserCommand ButtonInput::commandFromEvents(const ButtonEvents& events) {
     if (events.buttonBClicks == 1) return UserCommand::ToggleLiveView;
     if (events.buttonBClicks == 2) return UserCommand::ToggleDisplayMirror;
     if (events.buttonBClicks == 3) return UserCommand::ToggleLiveViewLock;
+    if (events.buttonBClicks == 4) return UserCommand::ToggleLevelGuide;
     if (events.buttonADown) return UserCommand::Shoot;
     return UserCommand::None;
 }

@@ -39,7 +39,7 @@ GR III/IV 使用 BLE 完成机型识别、配对、WLAN 控制与快门，GR II 
 - 竖持保持 BLE 快门可用并关闭相机 AP；横持重新开启 AP、连接 Wi-Fi 并启动 LiveView。
 - GR III 与 GR IV 在 LiveView 期间都保持 BLE，确保对焦快门路径稳定。
 - 退出 LiveView 时先尝试 HTTP WLAN Finish，再断开 StickS3 Wi-Fi，最后通过 BLE 关闭相机 AP。
-- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击锁定 LiveView、长按 3 秒清除配对。
+- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击锁定 LiveView、四击开关水平仪、长按 3 秒清除配对。
 - IMU 姿态滤波、滞回和稳定时间控制，减少横竖屏临界角度抖动。
 - 256 KB PSRAM 帧缓冲、8192 字节流缓冲和 ESP32-S3 优化 JPEG 解码。
 - Wi-Fi、MJPEG 数据流和有效帧看门狗，LiveView 异常时自动恢复连接。
@@ -144,6 +144,7 @@ GR IV Family 保留原有 Legacy 安全配置和固定 Passkey `123456`。固件
 | Button B 单击 | 正常界面 | 开关 LiveView，不受姿态限制 |
 | Button B 双击 | 正常界面 | 切换并保存 LiveView 画面镜像 |
 | Button B 三击 | LiveView | 开关 LiveView Lock；锁定后转为竖持仍保持预览 |
+| Button B 四击 | 正常界面 | 开关并保存 LiveView 水平仪 |
 | Button B 长按 3 秒 | 已配对状态 | 清除相机 Profile、Wi-Fi 缓存和 BLE Bonds，然后返回配对引导 |
 | 电源键长按约 1.2 秒 | 任意状态 | 关闭 StickS3 |
 

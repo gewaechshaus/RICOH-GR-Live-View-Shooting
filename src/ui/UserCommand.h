@@ -10,6 +10,7 @@ enum class UserCommand {
     ResetPairing,
     ToggleDisplayMirror,
     ToggleLiveViewLock,
+    ToggleLevelGuide,
     ToggleLiveView,
     ManualWake,
     PowerOff,
@@ -31,6 +32,7 @@ inline const char* userCommandName(UserCommand command) {
         case UserCommand::ToggleDisplayMirror: return "ToggleDisplayMirror";
         case UserCommand::ToggleLiveView: return "ToggleLiveView";
         case UserCommand::ToggleLiveViewLock: return "ToggleLiveViewLock";
+        case UserCommand::ToggleLevelGuide: return "ToggleLevelGuide";
         case UserCommand::ManualWake: return "ManualWake";
         case UserCommand::PowerOff: return "PowerOff";
         case UserCommand::LockScreen: return "LockScreen";
