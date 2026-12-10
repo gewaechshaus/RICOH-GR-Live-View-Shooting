@@ -3,6 +3,8 @@
 #include <Wire.h>
 #include <esp_heap_caps.h>
 
+#include <algorithm>
+
 #include "ble_pairing_policy.h"
 #include "ble_disconnect_policy.h"
 #include "ble_reconnect_policy.h"
@@ -1532,9 +1534,12 @@ bool connectWifiFromProfile(bool forceStatus, bool requireBleAnchor = false, uin
 
   bool connected = false;
   const uint8_t channel = cameraProfile.wifi.channel;
-  const uint32_t hintTimeout = WIFI_CHANNEL_HINT_CONNECT_TIMEOUT_MS < totalTimeoutMs
-                                 ? WIFI_CHANNEL_HINT_CONNECT_TIMEOUT_MS
-                                 : totalTimeoutMs;
+  // The GR IV resume path can reuse a stale channel after its AP restarts.
+  // Keep the first association bounded like the existing cached boot path.
+  const uint32_t hintBudget = cameraProfile.protocolGeneration == RicohProtocolGeneration::Gr4Family
+                                 ? WIFI_CACHED_CONNECT_TIMEOUT_MS
+                                 : WIFI_CHANNEL_HINT_CONNECT_TIMEOUT_MS;
+  const uint32_t hintTimeout = std::min(hintBudget, totalTimeoutMs);
 
   if (channel != 0) {
     connected = wifiPreview.connectWifi(cameraProfile.wifi.ssid.c_str(),
