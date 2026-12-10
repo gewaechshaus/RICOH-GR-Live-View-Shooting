@@ -12,12 +12,13 @@ void Buttons::begin() {
   _input.reset();
 }
 
-ButtonEvents Buttons::poll() {
+ButtonEvents Buttons::poll(bool groupButtonBClicks) {
   M5.update();
   return _input.update(M5.BtnA.isPressed(),
                        key2Pressed(),
                        M5.BtnPWR.wasHold(),
-                       millis());
+                       millis(),
+                       groupButtonBClicks);
 }
 
 bool Buttons::key2Pressed() const {

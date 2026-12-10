@@ -39,7 +39,7 @@ See the [project architecture](docs/project_overview.md), [BLE protocol notes](d
 - Portrait keeps BLE shutter control available and turns the camera AP off; landscape re-enables the AP, joins Wi-Fi, and starts LiveView.
 - Both GR III and GR IV keep BLE connected during LiveView for deterministic autofocus and shutter operation.
 - Leaving LiveView first attempts HTTP WLAN Finish, disconnects the StickS3 Wi-Fi STA, then turns the camera AP off over BLE.
-- Button B single-click mirror, double-click LiveView Lock, and three-second hold to clear pairing.
+- Button B single-click turns LiveView on or off regardless of orientation, double-click toggles mirroring, triple-click toggles LiveView Lock, and a three-second hold clears pairing.
 - IMU low-pass filtering, hysteresis, and stabilization timing to prevent orientation chatter.
 - 256 KB PSRAM frame buffer, 8192-byte stream buffer, and ESP32-S3-optimized JPEG decoding.
 - Wi-Fi, MJPEG stream, and valid-frame watchdogs with automatic LiveView recovery.
@@ -117,7 +117,7 @@ GR II keeps its HTTP stream alive in portrait so the Wi-Fi shutter remains avail
 4. The firmware scans for and accepts only a camera matching the selected generation. A generation mismatch cannot perform WLAN, power, or shutter writes.
 5. After pairing, camera identity, protocol profile, bond, and usable Wi-Fi parameters are stored in NVS.
 
-The pairing guide owns both buttons, so model selection cannot accidentally trigger the shutter, display mirror, LiveView Lock, or pairing reset.
+The pairing guide owns both buttons, so model selection cannot accidentally trigger the shutter, preview controls, or pairing reset.
 
 ### GR III / GR IIIx Six-digit Code
 
@@ -141,8 +141,9 @@ GR IV Family retains its Legacy security configuration and fixed passkey `123456
 | Button B | Pairing guide | Switch among GR II, GR III, and GR IV |
 | Button A | Camera ready | Trigger one AF + shutter command on press; holding does not repeat it |
 | Button A | Camera sleep guard | Request one safe manual reconnect without taking a picture |
-| Button B single-click | Normal UI | Toggle and persist LiveView image mirroring |
-| Button B double-click | LiveView | Toggle LiveView Lock; a locked preview stays active in portrait |
+| Button B single-click | Normal UI | Turn LiveView on or off regardless of orientation |
+| Button B double-click | Normal UI | Toggle and persist LiveView image mirroring |
+| Button B triple-click | LiveView | Toggle LiveView Lock; a locked preview stays active in portrait |
 | Hold Button B for three seconds | Paired state | Clear camera profile, Wi-Fi cache, and BLE bonds, then return to the pairing guide |
 | Hold the power button for about 1.2 seconds | Any state | Power off the StickS3 |
 
@@ -164,7 +165,7 @@ Holding Button A for more than 300 ms shows focus animation and sound feedback, 
 - The firmware opens the `/v1/liveview` MJPEG stream and defers `/v1/props` until after the first frame.
 - BLE stays connected on both GR III and GR IV, so Button A continues to use the BLE AF shutter.
 
-Orientation must remain stable for about 500 ms before switching. If the IMU is unavailable, the firmware falls back to landscape preview mode. With LiveView Lock enabled by a Button B double-click, portrait orientation no longer closes the preview.
+Orientation must remain stable for about 500 ms before switching. If the IMU is unavailable, the firmware falls back to landscape preview mode. On boot, preview follows orientation. A single B click switches the current preview on or off and overrides orientation and lock. Triple-click B during LiveView to return control to LiveView Lock. Unlocking restores automatic orientation. When paused, GR III and GR IV close the stream and keep the BLE shutter ready. On GR IV, a manual pause keeps Wi-Fi connected for up to 30 seconds so LiveView can restart without enabling or joining Wi-Fi again. After 30 seconds, camera Wi-Fi turns off. An automatic return to portrait still turns off camera Wi-Fi immediately. GR II hides the preview but keeps Wi-Fi and the stream active for the HTTP shutter.
 
 ## GR III and GR IV Protocol Differences
 
@@ -244,7 +245,7 @@ Automated coverage includes protocol detection, security profiles, pairing recov
 ### Landscape Does Not Start LiveView
 
 - Confirm that the device is not in the camera sleep guard or pairing guide.
-- Hold landscape for at least 500 ms; optionally double-click B to enable LiveView Lock.
+- Hold landscape for at least 500 ms; click B once from the remote shutter screen to start LiveView regardless of orientation.
 - At 115200 baud, check the log for BLE WLAN ON, Wi-Fi connection, and `/v1/liveview` status.
 
 ### Camera AP Remains after Returning to Portrait

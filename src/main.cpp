@@ -107,6 +107,7 @@ int16_t jpegViewportHeight = 0;
 PasskeyButtonEntry passkeyEntry;
 bool passkeyEntryActive = false;
 bool liveViewLocked = false;
+rvf::LiveViewMode liveViewMode = rvf::LiveViewMode::Automatic;
 int8_t deviceBatteryPercent = -1;
 bool deviceCharging = false;
 bool devicePowerSampleFrameBoundary = false;
@@ -711,13 +712,14 @@ void toggleDisplayMirror() {
 void toggleLiveViewLock() {
   // The UI may already have rendered the portrait remote scene one loop before
   // serviceCameraFlowIfNeeded() acts on the orientation change. Keep that
-  // one-loop handoff available for a Button B double-click while the underlying
+  // one-loop handoff available for a Button B triple-click while the underlying
   // LiveView session is still active.
   if (!liveViewLocked && !appController.isPreviewActive()) {
     Serial.println("LiveView lock: ignored outside LiveView");
     return;
   }
   liveViewLocked = !liveViewLocked;
+  liveViewMode = rvf::LiveViewMode::Automatic;
   Serial.printf("LiveView lock: enabled=%d\n", liveViewLocked ? 1 : 0);
 }
 
@@ -1189,7 +1191,7 @@ int32_t pollPasskeyButtonEntry(RicohPasskeyPollAction action) {
     return -1;
   }
 
-  const ButtonEvents events = buttons.poll();
+  const ButtonEvents events = buttons.poll(false);
   if (events.resetPairing) {
     key2PairingResetRequested = true;
     passkeyEntry.reset();
@@ -1615,6 +1617,10 @@ bool connectWifiFromProfile(bool forceStatus, bool requireBleAnchor = false, uin
   return false;
 }
 
+void closeLiveViewForPause() {
+  closeLiveView("manual pause; keeping WiFi");
+}
+
 void showStartingLiveViewForController() {
   showStatusIfChanged("Starting LiveView", grWifi.localIPString(), cameraProps.model, cameraProps.battery, true);
 }
@@ -1950,6 +1956,11 @@ rvf::AppFlowActions makeAppFlowActions() {
   actions.isWifiConnected = wifiStillConnectedForController;
   actions.showStartingLiveView = showStartingLiveViewForController;
   actions.openLiveView = openLiveViewForController;
+  actions.closeLiveViewForPause = closeLiveViewForPause;
+  if (cameraProfile.protocolGeneration == RicohProtocolGeneration::Gr4Family &&
+      liveViewMode == rvf::LiveViewMode::Off) {
+    actions.previewWifiGraceMs = WIFI_GR4_LIVE_VIEW_PAUSE_GRACE_MS;
+  }
   actions.onLiveViewOpened = onLiveViewOpenedForController;
   actions.onLiveViewOpenFailed = onLiveViewOpenFailedForController;
   actions.isBleConnected = bleStillConnectedForWifi;
@@ -2076,8 +2087,7 @@ rvf::UiSnapshot makeUiSnapshot() {
   return snapshot;
 }
 
-rvf::UiOrientation sampleUiOrientation(const rvf::UiSnapshot& snapshot, uint32_t nowMs) {
-  (void)snapshot;
+rvf::UiOrientation sampleUiOrientation(uint32_t nowMs) {
   if (!rvf::UiTheme::kOrientationEnabled || !imuAvailable) {
     // Without posture input, preserve the historical full connection flow.
     return rvf::UiOrientation::Landscape;
@@ -2099,9 +2109,9 @@ void updateUi(const ButtonEvents& input) {
   currentUiInput = input;
   const uint32_t nowMs = millis();
   const rvf::UiSnapshot snapshot = makeUiSnapshot();
-  const rvf::UiOrientation sensedOrientation = sampleUiOrientation(snapshot, nowMs);
+  const rvf::UiOrientation sensedOrientation = sampleUiOrientation(nowMs);
   const rvf::UiOrientation orientation = rvf::UiCoordinator::resolvePreviewOrientation(
-      sensedOrientation, liveViewLocked);
+      sensedOrientation, liveViewLocked, liveViewMode);
   // GR II has no low-power BLE shutter plane. Keep its Wi-Fi/HTTP stream alive
   // in portrait too so Button A remains usable; the UI already skips JPEG
   // decode while portrait and resumes rendering immediately after rotation.
@@ -2118,10 +2128,7 @@ void updateUi(const ButtonEvents& input) {
   currentUiInput.buttonADown = false;
   currentUiInput.buttonAReleased = false;
   currentUiInput.resetPairing = false;
-  currentUiInput.buttonBClicked = false;
-  currentUiInput.buttonBDoubleClicked = false;
-  currentUiInput.toggleDisplayMirror = false;
-  currentUiInput.toggleLiveViewLock = false;
+  currentUiInput.buttonBClicks = 0;
   currentUiInput.powerOff = false;
 }
 
@@ -2215,6 +2222,7 @@ void resetBlePairingFromKey2() {
   updateUi();
   cameraRecoveryInProgress = true;
   liveViewLocked = false;
+  liveViewMode = rvf::LiveViewMode::Automatic;
   unparkBleIfNeeded("pairing reset");
 
   Serial.println(resettingGr2
@@ -2378,7 +2386,7 @@ bool beginSelectedCameraPairing() {
 
 void serviceGr2Provisioning() {
   gr2Provisioning.loop();
-  const ButtonEvents events = buttons.poll();
+  const ButtonEvents events = buttons.poll(false);
 
   if (events.powerOff || pollStickPowerHold()) {
     gr2Provisioning.stop();
@@ -2478,8 +2486,15 @@ void shutdownStickS3() {
   cameraRecoveryInProgress = true;
 
   Serial.println("Power: shutdown requested");
+  const bool wifiKeptForPause = appController.state() == CameraFlowState::PreviewStopped;
   closeLiveView("power off");
+  if (wifiKeptForPause) {
+    (void)finishCameraWifiOverHttpForController();
+  }
   wifiPreview.disconnectWifi();
+  if (wifiKeptForPause) {
+    (void)deactivateCameraWifiOverBle();
+  }
   bleCamera.disconnect();
 
   ui.showBoot("Release PWR...");
@@ -2509,7 +2524,7 @@ void shutdownStickS3() {
 }
 
 void handleButtons() {
-  const ButtonEvents events = buttons.poll();
+  const ButtonEvents events = buttons.poll(!pairingGuide.active());
 
   if (events.powerOff || pollStickPowerHold()) {
     shutdownStickS3();
@@ -2531,9 +2546,16 @@ void handleButtons() {
   const rvf::UserCommand command = rvf::ButtonInput::commandFromEvents(events);
 
   if (command == rvf::UserCommand::ResetPairing) {
-    liveViewLocked = false;
     resetBlePairingFromKey2();
     return;
+  }
+
+  if (command == rvf::UserCommand::ToggleLiveView) {
+    const rvf::UiOrientation orientation = rvf::UiCoordinator::resolvePreviewOrientation(
+        sampleUiOrientation(millis()), liveViewLocked, liveViewMode);
+    const bool enable = orientation == rvf::UiOrientation::Portrait;
+    liveViewMode = enable ? rvf::LiveViewMode::On : rvf::LiveViewMode::Off;
+    Serial.printf("LiveView: manual %s\n", enable ? "on" : "off");
   }
 
   if (command == rvf::UserCommand::ToggleDisplayMirror) {
@@ -2544,8 +2566,8 @@ void handleButtons() {
     toggleLiveViewLock();
   }
 
-  if (command == rvf::UserCommand::Shoot) {
-    appController.handleUserCommand(makeAppFlowActions(), command);
+  if (events.buttonADown) {
+    appController.handleUserCommand(makeAppFlowActions(), rvf::UserCommand::Shoot);
   }
   updateUi(events);
 }

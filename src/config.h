@@ -38,6 +38,7 @@ constexpr uint32_t WIFI_CACHED_CONNECT_GRACE_MS = 0;
 // Measured GR IV beacons appeared about two seconds after the WLAN-on command.
 // Fall back to the normal join if the cached channel does not see a beacon.
 constexpr uint32_t WIFI_GR4_BEACON_TIMEOUT_MS = 2900;
+constexpr uint32_t WIFI_GR4_LIVE_VIEW_PAUSE_GRACE_MS = 30000;
 constexpr uint32_t WIFI_CACHE_REFRESH_DELAY_MS = 5000;
 constexpr uint32_t BLE_SCAN_RETRY_INTERVAL_MS = 1000;
 constexpr uint32_t PROPS_TIMEOUT_MS = 3500;

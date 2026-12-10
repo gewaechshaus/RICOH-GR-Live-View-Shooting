@@ -11,7 +11,7 @@ class Buttons {
 public:
   Buttons();
   void begin();
-  ButtonEvents poll();
+  ButtonEvents poll(bool groupButtonBClicks = true);
 
 private:
   bool key2Pressed() const;

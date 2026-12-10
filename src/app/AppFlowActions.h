@@ -34,6 +34,7 @@ struct AppFlowActions {
 
     void (*showStartingLiveView)() = nullptr;
     bool (*openLiveView)() = nullptr;
+    void (*closeLiveViewForPause)() = nullptr;
     void (*onLiveViewOpened)() = nullptr;
     void (*onLiveViewOpenFailed)() = nullptr;
     bool (*previewStreamRunning)() = nullptr;
@@ -68,6 +69,7 @@ struct AppFlowActions {
     uint32_t retryDelayMs = 0;
     uint32_t bleScanRetryIntervalMs = 0;
     uint32_t liveViewStallTimeoutMs = 0;
+    uint32_t previewWifiGraceMs = 0;
 };
 
 }  // namespace rvf

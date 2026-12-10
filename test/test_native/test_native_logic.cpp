@@ -139,6 +139,7 @@ struct FlowHarness {
   static uint32_t connectCalls;
   static uint32_t disconnectCalls;
   static uint32_t openPreviewCalls;
+  static uint32_t closePreviewCalls;
   static uint32_t runBleDiscoveryCalls;
   static uint32_t resetStackCalls;
 
@@ -162,6 +163,7 @@ struct FlowHarness {
     connectCalls = 0;
     disconnectCalls = 0;
     openPreviewCalls = 0;
+    closePreviewCalls = 0;
     runBleDiscoveryCalls = 0;
     resetStackCalls = 0;
   }
@@ -219,6 +221,10 @@ struct FlowHarness {
     previewRunning = wifiConnected;
     return previewRunning;
   }
+  static void closePreview() {
+    ++closePreviewCalls;
+    previewRunning = false;
+  }
   static bool isPreviewRunning() { return previewRunning; }
   static bool recoveryInactive() { return false; }
   static uint32_t getLastRecoveryAt() { return lastRecoveryAt; }
@@ -242,6 +248,7 @@ struct FlowHarness {
     result.applyFreshWifiCredentials = applyCredentials;
     result.connectFreshWifiFromProfile = connectWifi;
     result.openLiveView = openPreview;
+    result.closeLiveViewForPause = closePreview;
     result.previewStreamRunning = isPreviewRunning;
     result.cameraRecoveryInProgress = recoveryInactive;
     result.resetBleStackBeforeScanAfterLinkLoss = resetBleStack;
@@ -274,6 +281,7 @@ uint32_t FlowHarness::applyCredentialsCalls = 0;
 uint32_t FlowHarness::connectCalls = 0;
 uint32_t FlowHarness::disconnectCalls = 0;
 uint32_t FlowHarness::openPreviewCalls = 0;
+uint32_t FlowHarness::closePreviewCalls = 0;
 uint32_t FlowHarness::runBleDiscoveryCalls = 0;
 uint32_t FlowHarness::resetStackCalls = 0;
 
@@ -384,6 +392,66 @@ void testLandscapeToPortraitDisconnectsWifiAndKeepsBleReady() {
   TEST_ASSERT_FALSE(FlowHarness::wifiConnected);
   TEST_ASSERT_FALSE(FlowHarness::previewRunning);
   TEST_ASSERT_TRUE(FlowHarness::bleConnected);
+}
+
+void testManualPauseReusesWifiWithinGracePeriod() {
+  FlowHarness::reset();
+  rvf::AppController controller(rvf::AppState::BleScan);
+  controller.setPreviewRequested(true);
+  auto actions = FlowHarness::actions();
+  TEST_ASSERT_TRUE(controller.runCameraFlowOnce(actions, 100));
+
+  actions.previewWifiGraceMs = 30000;
+  controller.setPreviewRequested(false);
+  controller.serviceCameraFlowIfNeeded(actions, 200);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::AppState::PreviewStopped),
+                        static_cast<int>(controller.state()));
+  TEST_ASSERT_EQUAL_UINT32(1, FlowHarness::closePreviewCalls);
+  TEST_ASSERT_FALSE(FlowHarness::previewRunning);
+  TEST_ASSERT_TRUE(FlowHarness::wifiConnected);
+  TEST_ASSERT_TRUE(FlowHarness::bleConnected);
+  TEST_ASSERT_EQUAL_UINT32(0, FlowHarness::finishWlanCalls);
+
+  actions.previewWifiGraceMs = 0;
+  controller.setPreviewRequested(true);
+  controller.serviceCameraFlowIfNeeded(actions, 30199);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::AppState::PreviewRunning),
+                        static_cast<int>(controller.state()));
+  TEST_ASSERT_TRUE(FlowHarness::previewRunning);
+  TEST_ASSERT_EQUAL_UINT32(2, FlowHarness::openPreviewCalls);
+  TEST_ASSERT_EQUAL_UINT32(1, FlowHarness::connectCalls);
+  TEST_ASSERT_EQUAL_UINT32(0, FlowHarness::reactivateCalls);
+  TEST_ASSERT_EQUAL_UINT32(0, FlowHarness::finishWlanCalls);
+}
+
+void testManualPauseTurnsOffWifiAtGraceDeadline() {
+  FlowHarness::reset();
+  rvf::AppController controller(rvf::AppState::BleScan);
+  controller.setPreviewRequested(true);
+  auto actions = FlowHarness::actions();
+  TEST_ASSERT_TRUE(controller.runCameraFlowOnce(actions, 100));
+
+  actions.previewWifiGraceMs = 30000;
+  controller.setPreviewRequested(false);
+  controller.serviceCameraFlowIfNeeded(actions, 200);
+  controller.serviceCameraFlowIfNeeded(actions, 30199);
+  TEST_ASSERT_TRUE(FlowHarness::wifiConnected);
+  TEST_ASSERT_FALSE(FlowHarness::previewRunning);
+
+  controller.serviceCameraFlowIfNeeded(actions, 30200);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::AppState::WifiCredentialsReady),
+                        static_cast<int>(controller.state()));
+  TEST_ASSERT_EQUAL_UINT32(1, FlowHarness::finishWlanCalls);
+  TEST_ASSERT_EQUAL_UINT32(1, FlowHarness::disconnectCalls);
+  TEST_ASSERT_EQUAL_UINT32(1, FlowHarness::deactivateCalls);
+  TEST_ASSERT_FALSE(FlowHarness::wifiConnected);
+  TEST_ASSERT_TRUE(FlowHarness::bleConnected);
+
+  controller.setPreviewRequested(true);
+  controller.serviceCameraFlowIfNeeded(actions, 30201);
+  TEST_ASSERT_EQUAL_UINT32(1, FlowHarness::reactivateCalls);
+  TEST_ASSERT_EQUAL_UINT32(2, FlowHarness::connectCalls);
+  TEST_ASSERT_TRUE(FlowHarness::previewRunning);
 }
 
 void testCachedResumeStopsBeforeWifiConnectWhenReactivationFails() {
@@ -850,7 +918,7 @@ void testPairingGuideUsesBToSelectAndAToConfirm() {
                         static_cast<int>(guide.selection()));
 
   rvf::ButtonEvents select;
-  select.buttonBClicked = true;
+  select.buttonBClicks = 1;
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::PairingGuideAction::SelectionChanged),
                         static_cast<int>(guide.handle(select)));
   TEST_ASSERT_EQUAL_INT(static_cast<int>(RicohProtocolGeneration::Gr4Family),
@@ -941,15 +1009,26 @@ void testLiveViewLockForcesLandscapeAndUnlockRestoresPosture() {
   TEST_ASSERT_EQUAL_INT(
       static_cast<int>(rvf::UiOrientation::Landscape),
       static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Portrait, true)));
+          rvf::UiOrientation::Portrait, true, rvf::LiveViewMode::Automatic)));
   TEST_ASSERT_EQUAL_INT(
       static_cast<int>(rvf::UiOrientation::Portrait),
       static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Portrait, false)));
+          rvf::UiOrientation::Portrait, false, rvf::LiveViewMode::Automatic)));
   TEST_ASSERT_EQUAL_INT(
       static_cast<int>(rvf::UiOrientation::Landscape),
       static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
-          rvf::UiOrientation::Landscape, false)));
+          rvf::UiOrientation::Landscape, false, rvf::LiveViewMode::Automatic)));
+}
+
+void testManualLiveViewOverridesOrientationAndLock() {
+  TEST_ASSERT_EQUAL_INT(
+      static_cast<int>(rvf::UiOrientation::Portrait),
+      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
+          rvf::UiOrientation::Landscape, true, rvf::LiveViewMode::Off)));
+  TEST_ASSERT_EQUAL_INT(
+      static_cast<int>(rvf::UiOrientation::Landscape),
+      static_cast<int>(rvf::UiCoordinator::resolvePreviewOrientation(
+          rvf::UiOrientation::Portrait, false, rvf::LiveViewMode::On)));
 }
 
 void testActivePreviewOutlivesPortraitUiForLockHandoff() {
@@ -1000,53 +1079,68 @@ void testButtonBReportsContinuousProgress() {
   TEST_ASSERT_FALSE(halfway.resetPairing);
 }
 
-void testButtonBSingleClickTogglesMirrorAfterDoubleClickWindow() {
+void testButtonBSingleClickTogglesLiveViewAfterClickWindow() {
   rvf::ButtonInput input(3000, 350);
   input.update(false, true, false, 100);
-  const rvf::ButtonEvents released = input.update(false, false, false, 200);
-  TEST_ASSERT_FALSE(released.resetPairing);
-  TEST_ASSERT_FALSE(released.resetHoldActive);
-  TEST_ASSERT_FALSE(released.toggleDisplayMirror);
-  const rvf::ButtonEvents confirmed = input.update(false, false, false, 551);
-  TEST_ASSERT_TRUE(confirmed.buttonBClicked);
-  TEST_ASSERT_FALSE(confirmed.buttonBDoubleClicked);
-  TEST_ASSERT_TRUE(confirmed.toggleDisplayMirror);
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleDisplayMirror),
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 200).buttonBClicks);
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 549).buttonBClicks);
+  const auto confirmed = input.update(false, false, false, 550);
+  TEST_ASSERT_EQUAL_UINT8(1, confirmed.buttonBClicks);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleLiveView),
                         static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
 }
 
-void testButtonBDoubleClickTogglesLiveViewLockWithoutMirror() {
+void testButtonBDoubleClickTogglesMirrorAfterClickWindow() {
   rvf::ButtonInput input(3000, 350);
-  const rvf::ButtonEvents firstPress = input.update(false, true, false, 100);
-  TEST_ASSERT_FALSE(firstPress.resetHoldActive);
-  const rvf::ButtonEvents firstRelease = input.update(false, false, false, 160);
-  TEST_ASSERT_FALSE(firstRelease.toggleDisplayMirror);
-  TEST_ASSERT_FALSE(firstRelease.toggleLiveViewLock);
+  input.update(false, true, false, 100);
+  input.update(false, false, false, 160);
+  input.update(false, true, false, 260);
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 320).buttonBClicks);
+  const auto confirmed = input.update(false, false, false, 670);
+  TEST_ASSERT_EQUAL_UINT8(2, confirmed.buttonBClicks);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleDisplayMirror),
+                        static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
+}
 
-  const rvf::ButtonEvents secondPress = input.update(false, true, false, 260);
-  TEST_ASSERT_FALSE(secondPress.resetHoldActive);
-  const rvf::ButtonEvents secondRelease = input.update(false, false, false, 320);
-  TEST_ASSERT_TRUE(secondRelease.buttonBDoubleClicked);
-  TEST_ASSERT_FALSE(secondRelease.buttonBClicked);
-  TEST_ASSERT_TRUE(secondRelease.toggleLiveViewLock);
-  TEST_ASSERT_FALSE(secondRelease.toggleDisplayMirror);
+void testButtonBTripleClickTogglesLockWithoutOtherCommands() {
+  rvf::ButtonInput input(3000, 350);
+  input.update(false, true, false, 100);
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 160).buttonBClicks);
+  input.update(false, true, false, 260);
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 320).buttonBClicks);
+  input.update(false, true, false, 420);
+  const auto confirmed = input.update(false, false, false, 480);
+  TEST_ASSERT_EQUAL_UINT8(3, confirmed.buttonBClicks);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UserCommand::ToggleLiveViewLock),
-                        static_cast<int>(rvf::ButtonInput::commandFromEvents(secondRelease)));
+                        static_cast<int>(rvf::ButtonInput::commandFromEvents(confirmed)));
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
+}
 
-  const rvf::ButtonEvents afterWindow = input.update(false, false, false, 1000);
-  TEST_ASSERT_FALSE(afterWindow.toggleDisplayMirror);
-  TEST_ASSERT_FALSE(afterWindow.toggleLiveViewLock);
+void testPairingGuideButtonBAdvancesOnReleaseWithoutPendingCommand() {
+  rvf::ButtonInput input;
+  rvf::PairingGuide guide;
+  guide.activate();
+  input.update(false, true, false, 100, false);
+  const auto released = input.update(false, false, false, 160, false);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::PairingGuideAction::SelectionChanged),
+                        static_cast<int>(guide.handle(released)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(RicohProtocolGeneration::Gr4Family),
+                        static_cast<int>(guide.selection()));
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 1000).buttonBClicks);
 }
 
 void testButtonBThresholdTriggersOnlyOnce() {
   rvf::ButtonInput input(3000);
+  input.update(false, true, false, 10);
+  input.update(false, false, false, 50);
   input.update(false, true, false, 100);
   TEST_ASSERT_TRUE(input.update(false, true, false, 3100).resetPairing);
   TEST_ASSERT_FALSE(input.update(false, true, false, 4100).resetPairing);
   TEST_ASSERT_FALSE(input.update(false, true, false, 5100).resetPairing);
   const rvf::ButtonEvents released = input.update(false, false, false, 5200);
-  TEST_ASSERT_FALSE(released.toggleDisplayMirror);
-  TEST_ASSERT_FALSE(released.toggleLiveViewLock);
+  TEST_ASSERT_EQUAL_UINT8(0, released.buttonBClicks);
+  TEST_ASSERT_EQUAL_UINT8(0, input.update(false, false, false, 5600).buttonBClicks);
 }
 
 void testButtonAOperationTriggersAtMostOneShoot() {
@@ -1649,6 +1743,8 @@ int main() {
   RUN_TEST(testLandscapeStartupOpensLiveViewWithoutPropsProbe);
   RUN_TEST(testPortraitToLandscapeResumesAfterCredentialCache);
   RUN_TEST(testLandscapeToPortraitDisconnectsWifiAndKeepsBleReady);
+  RUN_TEST(testManualPauseReusesWifiWithinGracePeriod);
+  RUN_TEST(testManualPauseTurnsOffWifiAtGraceDeadline);
   RUN_TEST(testCachedResumeStopsBeforeWifiConnectWhenReactivationFails);
   RUN_TEST(testWifiDeactivationFailureDoesNotBreakBleShutterState);
   RUN_TEST(testDetectsProtocolOnlyFromSafeEvidence);
@@ -1716,12 +1812,15 @@ int main() {
   RUN_TEST(testOrientationMapsStickS3PhysicalAxes);
   RUN_TEST(testOrientationHysteresisPreventsBoundaryChatter);
   RUN_TEST(testLiveViewLockForcesLandscapeAndUnlockRestoresPosture);
+  RUN_TEST(testManualLiveViewOverridesOrientationAndLock);
   RUN_TEST(testActivePreviewOutlivesPortraitUiForLockHandoff);
   RUN_TEST(testAnimationProgressAndCompletion);
   RUN_TEST(testAnimationElapsedIsMillisWrapSafe);
   RUN_TEST(testButtonBReportsContinuousProgress);
-  RUN_TEST(testButtonBSingleClickTogglesMirrorAfterDoubleClickWindow);
-  RUN_TEST(testButtonBDoubleClickTogglesLiveViewLockWithoutMirror);
+  RUN_TEST(testButtonBSingleClickTogglesLiveViewAfterClickWindow);
+  RUN_TEST(testButtonBDoubleClickTogglesMirrorAfterClickWindow);
+  RUN_TEST(testButtonBTripleClickTogglesLockWithoutOtherCommands);
+  RUN_TEST(testPairingGuideButtonBAdvancesOnReleaseWithoutPendingCommand);
   RUN_TEST(testButtonBThresholdTriggersOnlyOnce);
   RUN_TEST(testButtonAOperationTriggersAtMostOneShoot);
   RUN_TEST(testShutterOverlaySuccessAndFailureLifecycles);

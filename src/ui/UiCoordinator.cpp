@@ -69,8 +69,11 @@ UiScene UiCoordinator::selectScene(const UiSnapshot& snapshot,
 }
 
 UiOrientation UiCoordinator::resolvePreviewOrientation(UiOrientation sensedOrientation,
-                                                       bool liveViewLocked) {
-    return liveViewLocked ? UiOrientation::Landscape : sensedOrientation;
+                                                       bool liveViewLocked,
+                                                       LiveViewMode liveViewMode) {
+    if (liveViewMode == LiveViewMode::Off) return UiOrientation::Portrait;
+    if (liveViewMode == LiveViewMode::On || liveViewLocked) return UiOrientation::Landscape;
+    return sensedOrientation;
 }
 
 float UiCoordinator::connectionPhaseFloor(AppState state) {

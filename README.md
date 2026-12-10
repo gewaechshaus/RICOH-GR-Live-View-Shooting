@@ -39,7 +39,7 @@ GR III/IV 使用 BLE 完成机型识别、配对、WLAN 控制与快门，GR II 
 - 竖持保持 BLE 快门可用并关闭相机 AP；横持重新开启 AP、连接 Wi-Fi 并启动 LiveView。
 - GR III 与 GR IV 在 LiveView 期间都保持 BLE，确保对焦快门路径稳定。
 - 退出 LiveView 时先尝试 HTTP WLAN Finish，再断开 StickS3 Wi-Fi，最后通过 BLE 关闭相机 AP。
-- Button B 单击切换画面镜像、双击锁定 LiveView、长按 3 秒清除配对。
+- Button B 单击开关 LiveView，不受姿态限制、双击切换画面镜像、三击锁定 LiveView、长按 3 秒清除配对。
 - IMU 姿态滤波、滞回和稳定时间控制，减少横竖屏临界角度抖动。
 - 256 KB PSRAM 帧缓冲、8192 字节流缓冲和 ESP32-S3 优化 JPEG 解码。
 - Wi-Fi、MJPEG 数据流和有效帧看门狗，LiveView 异常时自动恢复连接。
@@ -117,7 +117,7 @@ GR II 为保持 Wi-Fi 快门可用，会在竖持时继续维持 HTTP 流，但�
 4. 固件只扫描并接受与所选代际一致的相机；代际识别不匹配时不会执行 WLAN、电源或快门写入。
 5. 配对成功后，相机身份、协议 Profile、Bond 和可用 Wi-Fi 参数会保存到 NVS。
 
-配对引导页面会独占 A/B 按键，因此选择机型时不会触发快门、镜像、LiveView Lock 或清除配对。
+配对引导页面会独占 A/B 按键，因此选择机型时不会触发快门、预览控制或清除配对。
 
 ### GR III / GR IIIx 六位码
 
@@ -141,8 +141,9 @@ GR IV Family 保留原有 Legacy 安全配置和固定 Passkey `123456`。固件
 | Button B | 配对引导 | 在 GR II / GR III / GR IV 之间切换 |
 | Button A | 相机可拍摄 | 按下时触发一次 AF + 快门；持续按住不会重复发送 |
 | Button A | 相机休眠保护 | 请求一次安全的手动重连，不触发拍摄 |
-| Button B 单击 | 正常界面 | 切换并保存 LiveView 画面镜像 |
-| Button B 双击 | LiveView | 开关 LiveView Lock；锁定后转为竖持仍保持预览 |
+| Button B 单击 | 正常界面 | 开关 LiveView，不受姿态限制 |
+| Button B 双击 | 正常界面 | 切换并保存 LiveView 画面镜像 |
+| Button B 三击 | LiveView | 开关 LiveView Lock；锁定后转为竖持仍保持预览 |
 | Button B 长按 3 秒 | 已配对状态 | 清除相机 Profile、Wi-Fi 缓存和 BLE Bonds，然后返回配对引导 |
 | 电源键长按约 1.2 秒 | 任意状态 | 关闭 StickS3 |
 
@@ -164,7 +165,7 @@ Button A 按住超过 300 ms 会显示对焦动画和声音反馈，但拍摄命
 - 打开 `/v1/liveview` MJPEG 流，并在首帧后延迟读取 `/v1/props`。
 - BLE 在 GR III 和 GR IV 上都保持连接，Button A 继续走 BLE AF 快门。
 
-设备姿态需要稳定约 500 ms 才切换；如果 IMU 不可用，固件按横屏预览模式运行。双击 B 开启 LiveView Lock 后，预览不再跟随姿态关闭。
+设备姿态需要稳定约 500 ms 才切换；如果 IMU 不可用，固件按横屏预览模式运行。开机后预览随姿态切换。单击 B 可直接开关预览，覆盖姿态和锁定状态。预览时三击 B 将预览交回 LiveView Lock 控制，解锁后恢复自动姿态切换。暂停时，GR III/IV 会关闭预览并保留蓝牙快门。GR IV 手动暂停后会保持 Wi-Fi 连接最多 30 秒，期间可直接恢复预览。30 秒后关闭相机 Wi-Fi。自动转为竖持仍会立即关闭 Wi-Fi。GR II 只隐藏预览，继续保留 Wi-Fi 和 HTTP 快门。
 
 ## GR III 与 GR IV 的协议差异
 
@@ -244,7 +245,7 @@ pio run -e m5stack-sticks3
 ### 横持没有进入 LiveView
 
 - 确认没有处于相机休眠保护或配对引导页面。
-- 保持横持至少 500 ms；必要时双击 B 开启 LiveView Lock。
+- 保持横持至少 500 ms；也可在遥控快门界面单击 B，不受姿态限制地开启预览。
 - 使用 115200 波特率日志检查 BLE WLAN ON、Wi-Fi 连接和 `/v1/liveview` 状态。
 
 ### 切回竖持后相机 AP 仍存在

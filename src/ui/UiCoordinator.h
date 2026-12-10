@@ -59,7 +59,8 @@ public:
                                UiOrientation orientation,
                                bool resetVisualActive = false);
     static UiOrientation resolvePreviewOrientation(UiOrientation sensedOrientation,
-                                                   bool liveViewLocked);
+                                                   bool liveViewLocked,
+                                                   LiveViewMode liveViewMode);
     static float connectionPhaseFloor(AppState state);
 
 private:

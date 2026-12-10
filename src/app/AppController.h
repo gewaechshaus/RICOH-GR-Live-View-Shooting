@@ -46,6 +46,7 @@ private:
     AppState _state = AppState::Booting;
     bool _previewRequested = false;
     bool _previewRequestChanged = false;
+    uint32_t _wifiGraceDeadlineMs = 0;
 };
 
 }  // namespace rvf

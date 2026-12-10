@@ -9,6 +9,12 @@ enum class UiOrientation : uint8_t {
     Landscape,
 };
 
+enum class LiveViewMode : uint8_t {
+    Automatic,
+    Off,
+    On,
+};
+
 enum class UiScene : uint8_t {
     Boot,
     PairingGuide,

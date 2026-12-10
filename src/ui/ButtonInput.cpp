@@ -8,8 +8,7 @@ void ButtonInput::reset() {
     _buttonAWasDown = false;
     _buttonBWasDown = false;
     _resetReported = false;
-    _buttonBClickPending = false;
-    _buttonBSecondClick = false;
+    _buttonBClicks = 0;
     _buttonAPressedAtMs = 0;
     _buttonBPressedAtMs = 0;
     _buttonBReleasedAtMs = 0;
@@ -18,7 +17,8 @@ void ButtonInput::reset() {
 ButtonEvents ButtonInput::update(bool buttonADown,
                                  bool buttonBDown,
                                  bool powerOffTriggered,
-                                 uint32_t nowMs) {
+                                 uint32_t nowMs,
+                                 bool groupButtonBClicks) {
     ButtonEvents events;
 
     if (buttonADown && !_buttonAWasDown) {
@@ -34,23 +34,17 @@ ButtonEvents ButtonInput::update(bool buttonADown,
         events.buttonA = true;
     }
 
-    if (!buttonBDown && !_buttonBWasDown && _buttonBClickPending &&
-        uiElapsedMs(nowMs, _buttonBReleasedAtMs) >= _doubleClickWindowMs) {
-        _buttonBClickPending = false;
-        events.buttonBClicked = true;
-        events.toggleDisplayMirror = true;
+    if (!groupButtonBClicks) {
+        _buttonBClicks = 0;
+    } else if (!_buttonBWasDown && _buttonBClicks != 0 &&
+               uiElapsedMs(nowMs, _buttonBReleasedAtMs) >= _clickWindowMs) {
+        events.buttonBClicks = _buttonBClicks;
+        _buttonBClicks = 0;
     }
 
     if (buttonBDown && !_buttonBWasDown) {
         _buttonBPressedAtMs = nowMs;
         _resetReported = false;
-        _buttonBSecondClick = _buttonBClickPending &&
-                              uiElapsedMs(nowMs, _buttonBReleasedAtMs) <= _doubleClickWindowMs;
-        if (_buttonBClickPending && !_buttonBSecondClick) {
-            _buttonBClickPending = false;
-            events.buttonBClicked = true;
-            events.toggleDisplayMirror = true;
-        }
     }
     if (buttonBDown) {
         events.resetHoldMs = uiElapsedMs(nowMs, _buttonBPressedAtMs);
@@ -67,32 +61,27 @@ ButtonEvents ButtonInput::update(bool buttonADown,
         }
         if (!_resetReported && events.resetHoldMs >= _resetHoldThresholdMs) {
             _resetReported = true;
-            _buttonBClickPending = false;
-            _buttonBSecondClick = false;
+            _buttonBClicks = 0;
             events.resetPairing = true;
         }
     } else if (_buttonBWasDown) {
         const uint32_t heldMs = uiElapsedMs(nowMs, _buttonBPressedAtMs);
         if (!_resetReported && heldMs < _resetHoldThresholdMs) {
-            if (_buttonBSecondClick) {
-                _buttonBClickPending = false;
-                _buttonBSecondClick = false;
-                events.buttonBDoubleClicked = true;
-                events.toggleLiveViewLock = true;
-            } else {
-                _buttonBClickPending = true;
-                _buttonBReleasedAtMs = nowMs;
+            ++_buttonBClicks;
+            _buttonBReleasedAtMs = nowMs;
+            if (!groupButtonBClicks || _buttonBClicks == 3) {
+                events.buttonBClicks = _buttonBClicks;
+                _buttonBClicks = 0;
             }
+        } else {
+            _buttonBClicks = 0;
         }
         _resetReported = false;
-        _buttonBSecondClick = false;
     }
 
     events.powerOff = powerOffTriggered;
     events.any = events.buttonADown || events.buttonAReleased || events.resetHoldActive ||
-                 events.resetPairing || events.buttonBClicked || events.buttonBDoubleClicked ||
-                 events.toggleDisplayMirror ||
-                 events.toggleLiveViewLock || events.powerOff;
+                 events.resetPairing || events.buttonBClicks != 0 || events.powerOff;
     _buttonAWasDown = buttonADown;
     _buttonBWasDown = buttonBDown;
     return events;
@@ -101,8 +90,9 @@ ButtonEvents ButtonInput::update(bool buttonADown,
 UserCommand ButtonInput::commandFromEvents(const ButtonEvents& events) {
     if (events.powerOff) return UserCommand::PowerOff;
     if (events.resetPairing) return UserCommand::ResetPairing;
-    if (events.toggleLiveViewLock) return UserCommand::ToggleLiveViewLock;
-    if (events.toggleDisplayMirror) return UserCommand::ToggleDisplayMirror;
+    if (events.buttonBClicks == 1) return UserCommand::ToggleLiveView;
+    if (events.buttonBClicks == 2) return UserCommand::ToggleDisplayMirror;
+    if (events.buttonBClicks == 3) return UserCommand::ToggleLiveViewLock;
     if (events.buttonADown) return UserCommand::Shoot;
     return UserCommand::None;
 }

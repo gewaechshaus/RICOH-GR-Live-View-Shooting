@@ -91,6 +91,7 @@ void AppController::begin(AppState initialState) {
     _state = initialState;
     _previewRequested = false;
     _previewRequestChanged = false;
+    _wifiGraceDeadlineMs = 0;
 }
 
 AppTickPlan AppController::planTick(uint32_t nowMs) const {
@@ -576,13 +577,32 @@ void AppController::serviceCameraFlowIfNeeded(const AppFlowActions& actions, uin
     const bool previewRequestChanged = _previewRequestChanged;
     _previewRequestChanged = false;
 
-    if (!_previewRequested && (isPreviewActive() || wifiConnected)) {
+    const bool pausedWithWifi = _state == AppState::PreviewStopped;
+    if (pausedWithWifi && bleConnected && wifiConnected &&
+        static_cast<int32_t>(now - _wifiGraceDeadlineMs) < 0) {
+        if (!_previewRequested || startLiveView(actions)) {
+            return;
+        }
+    }
+
+    if (pausedWithWifi || (!_previewRequested && (isPreviewActive() || wifiConnected))) {
+        if (!pausedWithWifi && isPreviewActive() && bleConnected && wifiConnected &&
+            actions.previewWifiGraceMs > 0 && actions.closeLiveViewForPause != nullptr) {
+            actions.closeLiveViewForPause();
+            _wifiGraceDeadlineMs = now + actions.previewWifiGraceMs;
+            transitionTo(AppState::PreviewStopped, "live view paused; keeping WiFi", now);
+            return;
+        }
+
         stopCameraWifiForPortrait(actions, wifiConnected);
         transitionTo(bleConnected ? AppState::WifiCredentialsReady : AppState::BleScan,
-                     "portrait disconnects camera WiFi",
+                     pausedWithWifi ? "WiFi pause ended" : "portrait disconnects camera WiFi",
                      now);
         if (actions.setLastCameraRecoveryAt != nullptr) {
             actions.setLastCameraRecoveryAt(now);
+        }
+        if (pausedWithWifi && _previewRequested && bleConnected) {
+            resumeFromWifiCredentialsReady(actions);
         }
         return;
     }
@@ -840,6 +860,7 @@ bool AppController::isPowerProtectedFlowState() const {
         case AppState::PreviewStarting:
         case AppState::LiveViewRunning:
         case AppState::PreviewRunning:
+        case AppState::PreviewStopped:
             return true;
         default:
             return false;

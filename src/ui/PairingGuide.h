@@ -28,10 +28,8 @@ public:
             return PairingGuideAction::Confirmed;
         }
 
-        // ButtonInput resolves a B single/double click into these raw events.
-        // Inside the guide both mean exactly one model-selection step. A long
-        // B press emits resetPairing and is deliberately consumed as no-op.
-        if (events.buttonBClicked || events.buttonBDoubleClicked) {
+        // Each short B press selects the next model. A long press is ignored.
+        if (events.buttonBClicks != 0) {
             switch (_selection) {
                 case RicohProtocolGeneration::Gr2Family:
                     _selection = RicohProtocolGeneration::Gr3Family;
