@@ -140,8 +140,7 @@ void sampleDeviceBatteryLevel() {
 }
 
 void sampleDeviceCharging() {
-  const m5::Power_Class::is_charging_t state = M5.Power.isCharging();
-  const bool charging = state == m5::Power_Class::is_charging;
+  const bool charging = M5.Power.isCharging() == m5::Power_Class::is_charging;
   if (charging != deviceCharging) {
     Serial.printf("Power indicator: charging=%d\n", charging ? 1 : 0);
   }
