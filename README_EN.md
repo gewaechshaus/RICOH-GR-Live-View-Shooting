@@ -1,5 +1,7 @@
+> The [fork README](README.md) covers installation and controls for this branch. The M5Burner steps below refer to the upstream release.
+
 <p align="center">
-  <a href="./README.md"><img alt="简体中文" src="https://img.shields.io/badge/简体中文-EAEAEA?style=for-the-badge&labelColor=EAEAEA&color=111111" /></a>
+  <a href="./README_ZH.md"><img alt="简体中文" src="https://img.shields.io/badge/简体中文-EAEAEA?style=for-the-badge&labelColor=EAEAEA&color=111111" /></a>
   <a href="./README_EN.md"><img alt="English" src="https://img.shields.io/badge/English-111111?style=for-the-badge" /></a>
 </p>
 
@@ -150,7 +152,7 @@ GR IV Family retains its Legacy security configuration and fixed passkey `123456
 
 The level guide rotates with camera roll and moves vertically with pitch. It is calibrated for the measured StickS3 hot-shoe mounting.
 
-Holding Button A for more than 300 ms shows focus animation and sound feedback, but the camera command is still sent only once.
+GR IV LiveView shows translucent yellow center corners that briefly turn green when the camera reports focus. Use a centered Select AF or Pinpoint AF point to align the guide with the camera. Half-press the camera shutter to focus or press Button A on the StickS3 for one immediate autofocus and capture command.
 
 ## LiveView and Camera AP Lifecycle
 
