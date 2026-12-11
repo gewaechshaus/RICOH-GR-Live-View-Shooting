@@ -161,7 +161,9 @@ void UiCoordinator::update(const UiSnapshot& snapshot,
         const uint32_t focusElapsed = input.buttonAHoldMs - UiTheme::kFocusHoldThresholdMs;
         _view.focusProgress = uiSmoothStep(
             static_cast<float>(focusElapsed) / static_cast<float>(UiTheme::kFocusTransitionMs));
-        if (!_focusTickPlayed || uiElapsedMs(nowMs, _lastFocusTickAtMs) >= UiTheme::kFocusTickIntervalMs) {
+        if (!snapshot.showCameraFocusStatus &&
+            (!_focusTickPlayed ||
+             uiElapsedMs(nowMs, _lastFocusTickAtMs) >= UiTheme::kFocusTickIntervalMs)) {
             requestSound(UiSound::FocusTick);
             _focusTickPlayed = true;
             _lastFocusTickAtMs = nowMs;

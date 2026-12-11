@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 #include <WiFiClient.h>
+#include <esp_websocket_client.h>
+#include <freertos/queue.h>
 
 struct CameraProps {
   bool ok = false;
@@ -24,6 +26,9 @@ public:
   // request is expected because the endpoint tears down its own transport.
   bool finishWlan(uint32_t timeoutMs);
   bool openLiveView();
+  bool startFocusEvents();
+  void stopFocusEvents();
+  bool takeFocusStatus(bool& focused);
   void closeLiveView();
   bool isLiveViewOpen();
   int readLiveView(uint8_t* dst, size_t len);
@@ -38,7 +43,11 @@ private:
   void parsePropsJson(const String& json, CameraProps& props) const;
   void setError(const String& message);
 
+  static void handleFocusEvent(void* context, esp_event_base_t, int32_t eventId, void* data);
+
   WiFiClient _liveClient;
+  esp_websocket_client_handle_t _focusEvents = nullptr;
+  QueueHandle_t _focusStatus = nullptr;
   bool _liveViewOpen = false;
   String _host;
   uint16_t _port = 80;

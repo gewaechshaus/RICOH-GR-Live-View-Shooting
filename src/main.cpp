@@ -47,6 +47,7 @@ constexpr rvf::LevelReference kHotShoeLevel{
 
 GrWifi grWifi;
 GrApi grApi;
+uint32_t focusIndicatorUntil = 0;
 Gr2ProvisioningPortal gr2Provisioning;
 MjpegStream mjpeg;
 DisplayUi ui;
@@ -347,7 +348,22 @@ void waitForSerialConsole() {
   LOGI("BOOT", "%s", rvf::AppConfig::Ui::kBanner);
 }
 
+bool showCameraFocusStatus() {
+  return cameraProfile.protocolGeneration == RicohProtocolGeneration::Gr4Family && liveViewRequested;
+}
+
+void updateCameraFocusIndicator() {
+  bool focused = false;
+  if (grApi.takeFocusStatus(focused)) {
+    constexpr uint32_t kFocusIndicatorMs = 1200;
+    focusIndicatorUntil = focused ? millis() + kFocusIndicatorMs : 0;
+    Serial.printf("Focus: camera confirmed=%d\n", focused);
+  }
+}
+
 void closeLiveView(const char* reason) {
+  focusIndicatorUntil = 0;
+  grApi.stopFocusEvents();
   if (wifiPreview.isPreviewRunning()) {
     Serial.printf("LiveView: closing (%s)\n", reason != nullptr ? reason : "reset");
   }
@@ -1638,6 +1654,9 @@ void onLiveViewOpenedForController() {
   deferredPropsRefreshAfter = lastFrameAt + INITIAL_PROPS_REFRESH_DELAY_MS;
   firstLiveViewFramePending = true;
   previewFrameBuffer.resetRuntimeStats();
+  if (showCameraFocusStatus() && !grApi.startFocusEvents()) {
+    Serial.println("Focus: could not start camera events");
+  }
   Serial.printf("LiveView: connected; props deferred until first frame + %lums\n",
                 static_cast<unsigned long>(INITIAL_PROPS_REFRESH_DELAY_MS));
 }
@@ -2051,6 +2070,7 @@ rvf::UiSnapshot makeUiSnapshot() {
   snapshot.bleConnected = bleLinkHealthy();
   snapshot.wifiConnected = grWifi.isConnected();
   snapshot.previewRunning = wifiPreview.isPreviewRunning();
+  snapshot.showCameraFocusStatus = showCameraFocusStatus() && snapshot.previewRunning;
   snapshot.shutterReady = shutterReadyForController();
   snapshot.cameraSleepLike = cameraSleepGuardActive() ||
                              snapshot.appState == rvf::AppState::CameraSleepGuard ||
@@ -2180,7 +2200,9 @@ void onJpegFrame(const uint8_t* data, size_t len, void*) {
     rvf::LevelAngles levelAngles;
     const bool showLevel =
         levelGuideEnabled && orientationTracker.levelAngles(millis(), kHotShoeLevel, levelAngles);
-    ui.renderLiveFrameOverlay(uiCoordinator.viewModel(), showLevel, levelAngles);
+    const bool focusConfirmed = focusIndicatorUntil != 0 && !timeReached(focusIndicatorUntil);
+    ui.renderLiveFrameOverlay(uiCoordinator.viewModel(), showLevel, levelAngles,
+                              showCameraFocusStatus(), focusConfirmed);
     ui.finishLiveFrame(true);
     if (firstLiveViewFramePending) {
       firstLiveViewFramePending = false;
@@ -2742,6 +2764,7 @@ void runAppTick() {
     refreshPropsIfDue();
   }
   if (tickPlan.monitorLiveView) {
+    updateCameraFocusIndicator();
     appController.monitorLiveView(actions, controllerNow);
   }
   serviceSystemSupervisor(millis());

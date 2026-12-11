@@ -265,11 +265,54 @@ void DisplayUi::finishLiveFrame(bool push) {
 
 void DisplayUi::renderLiveFrameOverlay(const rvf::UiViewModel& view,
                                       bool showLevelGuide,
-                                      const rvf::LevelAngles& levelAngles) {
+                                      const rvf::LevelAngles& levelAngles,
+                                      bool showFocusTarget,
+                                      bool focusConfirmed) {
     if (!_canvasReady || !_frameWriteActive) return;
     if (showLevelGuide) drawLevelGuide(levelAngles);
+    if (showFocusTarget) drawFocusTarget(focusConfirmed);
     drawBatteryIndicator(view);
     drawShutterOverlay(view);
+}
+
+void DisplayUi::drawFocusTarget(bool confirmed) {
+    constexpr int16_t kHalfWidth = 9;
+    constexpr int16_t kHalfHeight = 7;
+    constexpr int16_t kCornerLength = 5;
+    constexpr int16_t kTileSize = kCornerLength + 2;
+    const lgfx::argb8888_t stroke = confirmed ? lgfx::argb8888_t(255, 0, 255, 0)
+                                              : lgfx::argb8888_t(153, 255, 255, 0);
+    const lgfx::argb8888_t outline(confirmed ? 255 : 72, 0, 0, 0);
+    const int16_t left = _width / 2 - kHalfWidth;
+    const int16_t right = _width / 2 + kHalfWidth;
+    const int16_t top = _height / 2 - kHalfHeight;
+    const int16_t bottom = _height / 2 + kHalfHeight;
+    const int16_t rightStart = right - kCornerLength + 1;
+    const int16_t bottomStart = bottom - kCornerLength + 1;
+
+    // Mirror one corner shape and alpha-blend it onto the decoded frame.
+    const auto drawCorner = [this, stroke, outline](int16_t x, int16_t y,
+                                                     bool flipX, bool flipY) {
+        lgfx::argb8888_t pixels[kTileSize * kTileSize];
+        for (int16_t row = 0; row < kTileSize; ++row) {
+            const int16_t v = flipY ? kTileSize - 1 - row : row;
+            for (int16_t col = 0; col < kTileSize; ++col) {
+                const int16_t u = flipX ? kTileSize - 1 - col : col;
+                const bool onStroke = (v == 1 && u >= 1 && u <= kCornerLength) ||
+                                      (u == 1 && v >= 1 && v <= kCornerLength);
+                if (onStroke) {
+                    pixels[row * kTileSize + col] = stroke;
+                } else if (u < 3 || v < 3) {
+                    pixels[row * kTileSize + col] = outline;
+                }
+            }
+        }
+        _canvas.pushAlphaImage(x - 1, y - 1, kTileSize, kTileSize, pixels);
+    };
+    drawCorner(left, top, false, false);
+    drawCorner(rightStart, top, true, false);
+    drawCorner(left, bottomStart, false, true);
+    drawCorner(rightStart, bottomStart, true, true);
 }
 
 void DisplayUi::drawLevelGuide(const rvf::LevelAngles& angles) {

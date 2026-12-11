@@ -9,6 +9,7 @@ struct UiSnapshot {
     bool bleConnected = false;
     bool wifiConnected = false;
     bool previewRunning = false;
+    bool showCameraFocusStatus = false;
     bool shutterReady = false;
     bool cameraSleepLike = false;
     bool resettingPairing = false;

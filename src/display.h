@@ -17,7 +17,8 @@ public:
     void render(const rvf::UiViewModel& view);
     LovyanGFX* beginLiveFrame();
     void renderLiveFrameOverlay(const rvf::UiViewModel& view, bool showLevelGuide,
-                                const rvf::LevelAngles& levelAngles);
+                                const rvf::LevelAngles& levelAngles,
+                                bool showFocusTarget, bool focusConfirmed);
     void finishLiveFrame(bool push);
 
     void showBoot(const char* message = nullptr);
@@ -50,6 +51,7 @@ private:
     void drawError(const rvf::UiViewModel& view);
     void drawBatteryIndicator(const rvf::UiViewModel& view);
     void drawLevelGuide(const rvf::LevelAngles& angles);
+    void drawFocusTarget(bool confirmed);
     void drawShutterOverlay(const rvf::UiViewModel& view);
     void drawStatusIcon(const uint8_t* bitmap, int16_t centerY, uint16_t color);
     void drawCenteredText(const char* text, int16_t y, uint16_t color);

@@ -1222,6 +1222,27 @@ void testButtonAOperationTriggersAtMostOneShoot() {
                             input.update(false, false, false, 700))));
 }
 
+void testLiveViewFocusHoldIsSilent() {
+  rvf::UiCoordinator coordinator;
+  coordinator.begin(0);
+  rvf::UiSnapshot snapshot;
+  snapshot.appState = rvf::AppState::PreviewRunning;
+  snapshot.previewRunning = true;
+  snapshot.showCameraFocusStatus = true;
+  rvf::ButtonEvents input;
+  input.buttonAHeld = true;
+  input.buttonAHoldMs = 400;
+  coordinator.update(snapshot, input, true, 400);
+  TEST_ASSERT_TRUE(coordinator.viewModel().focusActive);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiSound::None),
+                        static_cast<int>(coordinator.consumeSound()));
+
+  input.buttonAHoldMs = 800;
+  coordinator.update(snapshot, input, true, 800);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(rvf::UiSound::None),
+                        static_cast<int>(coordinator.consumeSound()));
+}
+
 void testShutterOverlaySuccessAndFailureLifecycles() {
   rvf::UiCoordinator coordinator;
   coordinator.begin(0);
@@ -1886,6 +1907,7 @@ int main() {
   RUN_TEST(testPairingGuideButtonBAdvancesOnReleaseWithoutPendingCommand);
   RUN_TEST(testButtonBThresholdTriggersOnlyOnce);
   RUN_TEST(testButtonAOperationTriggersAtMostOneShoot);
+  RUN_TEST(testLiveViewFocusHoldIsSilent);
   RUN_TEST(testShutterOverlaySuccessAndFailureLifecycles);
   RUN_TEST(testSleepSceneOverridesOrientationScene);
   RUN_TEST(testErrorSceneOverridesEveryOrdinaryScene);

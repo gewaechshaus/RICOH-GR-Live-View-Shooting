@@ -1,5 +1,7 @@
 #include "gr_api.h"
 
+#include <ArduinoJson.h>
+
 #include "config.h"
 #include "gr2_shutter_policy.h"
 
@@ -303,6 +305,56 @@ bool GrApi::postGr2Command(const char* path, uint32_t timeoutMs, String& respons
   client.stop();
   _lastError = "";
   return true;
+}
+
+bool GrApi::startFocusEvents() {
+  if (_focusEvents != nullptr) return true;
+  if (_focusStatus == nullptr) _focusStatus = xQueueCreate(1, sizeof(bool));
+  if (_focusStatus == nullptr) return false;
+  xQueueReset(_focusStatus);
+
+  esp_websocket_client_config_t config{};
+  config.host = _host.length() ? _host.c_str() : GR_HOST;
+  config.port = _port;
+  config.path = "/v1/changes";
+  config.transport = WEBSOCKET_TRANSPORT_OVER_TCP;
+  config.buffer_size = kCommandBodyMaxBytes;
+  _focusEvents = esp_websocket_client_init(&config);
+  if (_focusEvents == nullptr) return false;
+  if (esp_websocket_register_events(_focusEvents, WEBSOCKET_EVENT_DATA, handleFocusEvent, this) != ESP_OK ||
+      esp_websocket_client_start(_focusEvents) != ESP_OK) {
+    esp_websocket_client_destroy(_focusEvents);
+    _focusEvents = nullptr;
+    return false;
+  }
+  return true;
+}
+
+void GrApi::stopFocusEvents() {
+  if (_focusEvents == nullptr) return;
+  esp_websocket_client_destroy(_focusEvents);
+  _focusEvents = nullptr;
+  xQueueReset(_focusStatus);
+}
+
+void GrApi::handleFocusEvent(void* context, esp_event_base_t, int32_t, void* data) {
+  auto* api = static_cast<GrApi*>(context);
+  const auto* event = static_cast<const esp_websocket_event_data_t*>(data);
+  // Focus notifications are small text messages. Ignore unrelated or partial payloads.
+  if (event->op_code != 1 || event->payload_offset != 0 || event->data_ptr == nullptr ||
+      event->data_len != event->payload_len) return;
+  JsonDocument message;
+  if (deserializeJson(message, event->data_ptr, event->data_len) ||
+      (message["errCode"] | 0) != 200 ||
+      strcmp(message["changed"] | "", "lens") != 0 ||
+      !message["focused"].is<bool>()) return;
+
+  const bool focused = message["focused"].as<bool>();
+  xQueueOverwrite(api->_focusStatus, &focused);
+}
+
+bool GrApi::takeFocusStatus(bool& focused) {
+  return _focusStatus != nullptr && xQueueReceive(_focusStatus, &focused, 0) == pdTRUE;
 }
 
 bool GrApi::finishWlan(uint32_t timeoutMs) {
